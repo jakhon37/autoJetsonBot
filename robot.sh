@@ -59,7 +59,7 @@ UTILITY COMMANDS:
     image       Build the Docker image (Humble by default)
     build       Build the modular workspace (jetson_bot_*)
     auto        Install missing dependencies and build
-    status      Show container and node health
+    status      Show container, serial port and node health
     remote      Print URLs + SSH tunnel command for your PC browser
     watch       Auto-refresh status every 10s
     logs        Tail the live ROS launch log (/tmp/sim.log)
@@ -172,6 +172,7 @@ _launch() {
     log_info "Launching Robot System with: ${EXTRA_ARGS:-"YAML Defaults"}"
     check_container
     if ! launch_uses_sim "$EXTRA_ARGS"; then
+        refresh_serial_ports
         local board_rc=0
         if [[ "${ESP32_CHECK:-1}" == "0" ]]; then
             log_warn "Motor board not checked (ESP32_CHECK=0)."
@@ -384,6 +385,23 @@ check_motor_board() {
         docker exec "$CONTAINER_NAME" python3 /autonomous_ROS/tools/esp32_check.py --recover || rc=$?
     fi
     return $rc
+}
+
+# The container's /dev is a copy made when it started. A USB serial board that drops off USB while
+# its port is open comes back under the next free name, which the copy lacks, and the old name
+# stays in the copy with nothing behind it. At 21:13 on 2026-12-03 the lidar came back as ttyUSB1
+# while its holder had ttyUSB0, and the next launch's lidar driver died on the dead ttyUSB0.
+# tools/serial_ports_check.py compares the copy with the kernel's ports, and when they differ the
+# container is restarted, which copies /dev again. That ends whatever runs in the container, so
+# only launches call this, after stop_robot.
+refresh_serial_ports() {
+    local rc=0
+    docker exec "$CONTAINER_NAME" python3 /autonomous_ROS/tools/serial_ports_check.py || rc=$?
+    if [[ $rc -eq 3 ]]; then
+        log_info "Restarting the container, so its /dev has the serial ports as they are now..."
+        docker restart "$CONTAINER_NAME" >/dev/null
+        sleep 2
+    fi
 }
 
 # Stops the stack, saving SLAM's map first when mapping, over the map the config names.
@@ -757,6 +775,15 @@ show_status() {
         [ -n "$lan_ip" ] && echo -e "           ${lan_ip}:${VNC_PORT}"
     else
         echo -e "VNC:       ${RED}Offline${NC}"
+    fi
+
+    local serial_report serial_rc=0
+    serial_report=$(docker exec "$CONTAINER_NAME" python3 /autonomous_ROS/tools/serial_ports_check.py 2>/dev/null) || serial_rc=$?
+    if [[ $serial_rc -eq 0 ]]; then
+        echo -e "Serial:    ${GREEN}OK${NC}  the container has the USB serial ports as they are"
+    elif [[ $serial_rc -eq 3 ]]; then
+        echo -e "Serial:    ${YELLOW}Stale${NC}  the next hardware launch restarts the container"
+        echo "$serial_report" | sed 's/^Serial ports: /           /'
     fi
 
     echo "--- ROS Health ---"

@@ -20,14 +20,18 @@ from launch_ros.actions import Node
 # Shared with the bridge and ./robot.sh, so all of them take the same motor board and lidar ports
 from jetson_bot_diffdrive.serial_ports import com_socket_warning, find_esp32_port
 from jetson_bot_diffdrive.serial_ports import find_lidar_port as find_cp2102_lidar
+from jetson_bot_diffdrive.serial_ports import has_device, lidar_moved_warning
 
 
 def find_lidar_port():
     port, name = find_cp2102_lidar()  # its CP2102 by name or USB ID, also in the container
     if port:
         return port, name
+    # Else the first ttyUSB with a device behind it. The container's /dev is a copy made when it
+    # started, and on 2026-12-04 this took a ttyUSB0 whose CP2102 had since come back as
+    # ttyUSB1, and the lidar driver died opening it.
     for p in ('/dev/ttyUSB0', '/dev/ttyUSB1'):
-        if os.path.exists(p):
+        if os.path.exists(p) and has_device(os.path.basename(p)):
             return p, p
     return None, None
 
@@ -348,7 +352,11 @@ def launch_setup(context, *args, **kwargs):
             ))
             print(f"✅ [HARDWARE] RPLidar: FOUND at {lidar_port} ({lidar_id})")
         else:
-            print("❌ [HARDWARE ERROR] Lidar serial port NOT FOUND. Connect RPLidar via USB.")
+            moved = lidar_moved_warning()
+            if moved:
+                print(f"❌ [HARDWARE ERROR] RPLidar: {moved}")
+            else:
+                print("❌ [HARDWARE ERROR] Lidar serial port NOT FOUND. Connect RPLidar via USB.")
 
         # 4. CSI camera. Argus, NVIDIA's camera stack, runs on the Jetson host and isn't in this
         # container. So robot.sh starts tools/csi_camera_server.py on the host, and this node turns

@@ -17,6 +17,7 @@ word, so the 2026-11-17 run got no wheel or IMU data. The robot's container has 
 import os
 
 LIDAR_USB_ID = '10c4:ea60'  # the RPLidar A1's USB adapter, a Silicon Labs CP2102
+SERIAL_PREFIXES = ('ttyUSB', 'ttyACM')  # USB serial ports: usb-serial adapters and CDC ACM boards
 
 
 def serial_by_id(dev='/dev'):
@@ -108,6 +109,57 @@ def find_lidar_port(dev='/dev', sys_class_tty='/sys/class/tty'):
         if usb_id.startswith(LIDAR_USB_ID):
             return os.path.join(dev, tty), usb_id
     return None, None
+
+
+def lidar_tty(sys_class_tty='/sys/class/tty'):
+    """
+    Return the tty the kernel gave the lidar's CP2102, from sysfs, or None.
+
+    Unlike find_lidar_port, it needs no node in /dev, so it finds the lidar that a stale /dev
+    has no node for.
+    """
+    try:
+        names = sorted(n for n in os.listdir(sys_class_tty) if n.startswith('ttyUSB'))
+    except OSError:
+        return None
+    for name in names:
+        if read_usb_id(name, sys_class_tty).startswith(LIDAR_USB_ID):
+            return name
+    return None
+
+
+def has_device(tty, sys_class_tty='/sys/class/tty'):
+    """Return whether the kernel has a port by this name now, so a node for it leads somewhere."""
+    return os.path.isdir(os.path.join(sys_class_tty, tty))
+
+
+def stale_serial_ports(dev='/dev', sys_class_tty='/sys/class/tty'):
+    """
+    Return the USB serial ports a stale /dev gets wrong, as (missing, dead) lists of names.
+
+    missing are the kernel's ports that dev has no node for, and dead are the nodes in dev with
+    no port behind them. The robot's container's /dev is a copy made when it started, and a
+    board that drops off USB while its port is open comes back under the next free name. So the
+    copy lacks the new name and keeps the old one, as on 2026-12-03, when the lidar's CP2102 came
+    back as ttyUSB1 while tools/lidar_motor_off.py held ttyUSB0. Names are enough, since a ttyUSB
+    or ttyACM name always has the same device number. Unreadable directories give ([], []).
+    """
+    try:
+        live = {n for n in os.listdir(sys_class_tty) if n.startswith(SERIAL_PREFIXES)}
+        nodes = {n for n in os.listdir(dev) if n.startswith(SERIAL_PREFIXES)}
+    except OSError:
+        return [], []
+    return sorted(live - nodes), sorted(nodes - live)
+
+
+def lidar_moved_warning(dev='/dev', sys_class_tty='/sys/class/tty'):
+    """Say that the lidar is on a port this container has no node for, and what to do, or ''."""
+    tty = lidar_tty(sys_class_tty)
+    if tty is None or os.path.exists(os.path.join(dev, tty)):
+        return ''
+    return (f'the lidar is on {tty}, but this container has no {os.path.join(dev, tty)}: its '
+            '/dev is a copy made when it started. Restart it (./robot.sh stop f), then launch '
+            'again.')
 
 
 def port_holders(port, proc='/proc', own_pid=None):

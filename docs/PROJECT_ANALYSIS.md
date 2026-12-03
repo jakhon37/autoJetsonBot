@@ -148,6 +148,7 @@ Phases are accurate as of 2026-11-05. See `docs/plans/imu_nav2_roadmap_v2.md` fo
 - [x] Calibrate the camera again with views across the picture (2026-11-24: 16 views reaching all but its corners. The optical centre moved 41 px, and the camera's measured pitch from 7.0° to 2.1°).
 - [ ] Add calibration views in the picture's corners, check the camera's colour in daylight, and measure its yaw.
 - [x] Check the motor board before each hardware launch, and wake it from its ROM download mode (2026-12-03: on the robot with the board talking; waking it is tested only against stand-ins).
+- [x] Recover from the lidar's USB drop-outs (2026-12-04: on the robot, two drop-outs brought about through sysfs were held again within a second, and a launch with a stale `/dev` restarted the container and ran with `/scan` at 6.8 Hz).
 
 ## 🛠️ Active Context (2026-11-24)
 The Humble Docker port was made on the Jetson in 2026-08 and committed on 2026-11-05 (PR #2). The Jetson's checkout follows `master` since 2026-11-09. Docker-only dev. Container idle until `./robot.sh sim/robot/nav`.

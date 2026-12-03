@@ -404,5 +404,121 @@ class TestRobotShVnc(unittest.TestCase):
             self.assertIn("ros2 launch", f.read(), "the launch goes on")
 
 
+# A docker that says the container runs and the motor board talks. Each call of
+# tools/serial_ports_check.py exits with the next of $SERIAL_CODES, saying what's stale on a 3.
+# The unified YAML's use_sim reads true when $YAML_SIM is 1. Every call is logged.
+SERIAL_DOCKER_STUB = r"""
+echo "$*" >> "$DOCKER_LOG"
+case "$1" in
+    ps) echo auto_ros_humble; exit 0 ;;
+    exec) ;;
+    *) exit 0 ;;
+esac
+case "$*" in
+    *serial_ports_check.py*)
+        n=$(grep -c serial_ports_check.py "$DOCKER_LOG")
+        code=$(echo "$SERIAL_CODES" | cut -d' ' -f"$n")
+        if [ "${code:-0}" = 3 ]; then
+            echo "Serial ports: ttyUSB1 (10c4:ea60 CP2102) is on USB, but this container has no /dev/ttyUSB1."
+        fi
+        exit "${code:-0}" ;;
+    *"pgrep -f main.launch.py"*|*"pgrep -f lidar_motor_off.py"*|*"pgrep -f lib/slam_toolbox/"*)
+        exit 1 ;;
+    *" python3 -"*)
+        script=$(cat)
+        case "$script" in
+            *use_sim*) [ "$YAML_SIM" = 1 ]; exit ;;
+        esac ;;
+esac
+exit 0
+"""
+
+
+@unittest.skipIf(ON_JETSON, "a launch would start the camera server on this Jetson")
+class TestRobotShSerialPorts(unittest.TestCase):
+    """Test that hardware launches restart a container whose /dev has gone stale"""
+
+    def run_robot_sh(self, *args, codes="0", yaml_sim=False):
+        stub_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, stub_dir)
+        for name, body in (("docker", SERIAL_DOCKER_STUB), ("sleep", "exit 0\n"),
+                           ("curl", "exit 7\n")):
+            path = os.path.join(stub_dir, name)
+            with open(path, "w") as f:
+                f.write("#!/bin/sh\n" + body)
+            os.chmod(path, 0o755)
+        self.docker_log = os.path.join(stub_dir, "docker.log")
+        open(self.docker_log, "w").close()
+        run_env = {name: value for name, value in os.environ.items() if name != "ESP32_CHECK"}
+        run_env.update(PATH=stub_dir + os.pathsep + os.environ.get("PATH", ""),
+                       DOCKER_LOG=self.docker_log, SERIAL_CODES=codes,
+                       YAML_SIM="1" if yaml_sim else "0", CONTAINER_NAME="auto_ros_humble",
+                       SSH_CONNECTION="192.0.2.1 50000 192.0.2.7 22")
+        return subprocess.run(["bash", ROBOT_SH, *args], cwd=REPO_ROOT, env=run_env,
+                              capture_output=True, text=True, timeout=30)
+
+    def calls(self):
+        with open(self.docker_log) as f:
+            return f.read().splitlines()
+
+    def index(self, text):
+        return next(i for i, call in enumerate(self.calls()) if text in call)
+
+    def port_checks(self):
+        return [call for call in self.calls() if "serial_ports_check.py" in call]
+
+    def test_a_hardware_launch_checks_the_ports_first(self):
+        """Test that robot checks the container's ports before the motor board, and goes on"""
+        result = self.run_robot_sh("robot")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.port_checks(),
+                         ["exec auto_ros_humble python3 "
+                          "/autonomous_ROS/tools/serial_ports_check.py"])
+        self.assertLess(self.index("serial_ports_check.py"), self.index("esp32_check.py"))
+        self.assertLess(self.index("pgrep -f lib/slam_toolbox/"), self.index("serial_ports_check"),
+                        "the stack must be stopped first")
+        self.assertNotIn("restart auto_ros_humble", self.calls())
+        self.assertLess(self.index("esp32_check.py"), self.index("ros2 launch"))
+
+    def test_a_stale_dev_restarts_the_container_before_the_board_check(self):
+        """Test that a stale /dev, as after the drop-out of 2026-12-03, restarts the container"""
+        result = self.run_robot_sh("nav", codes="3")
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output)
+        self.assertEqual(self.calls().count("restart auto_ros_humble"), 1)
+        self.assertLess(self.index("serial_ports_check.py"), self.index("restart auto_ros_humble"))
+        self.assertLess(self.index("restart auto_ros_humble"), self.index("esp32_check.py"))
+        self.assertIn("has no /dev/ttyUSB1", output)
+        self.assertIn("Restarting the container, so its /dev has the serial ports", output)
+        self.assertTrue(any("ros2 launch" in call for call in self.calls()))
+
+    def test_a_check_that_fails_restarts_nothing(self):
+        """Test that a check that can't run leaves the container alone, and the launch goes on"""
+        result = self.run_robot_sh("robot", codes="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("restart auto_ros_humble", self.calls())
+        self.assertTrue(any("ros2 launch" in call for call in self.calls()))
+
+    def test_only_hardware_launches_check_the_ports(self):
+        """Test that simulation and stop leave the ports unchecked, so they never restart"""
+        for args, yaml_sim in ((("sim",), False), (("up",), True), (("stop",), False),
+                               (("lidar-off",), False)):
+            result = self.run_robot_sh(*args, codes="3", yaml_sim=yaml_sim)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(self.port_checks(), [], args)
+            self.assertNotIn("restart auto_ros_humble", self.calls(), args)
+
+    def test_status_shows_stale_ports(self):
+        """Test that status says whether the container's /dev is stale, and what's wrong"""
+        result = self.run_robot_sh("status", codes="3")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Stale", result.stdout)
+        self.assertIn("           ttyUSB1 (10c4:ea60 CP2102) is on USB", result.stdout)
+        self.assertNotIn("restart auto_ros_humble", self.calls())
+
+        result = self.run_robot_sh("status", codes="0")
+        self.assertRegex(result.stdout, r"Serial: .*OK")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

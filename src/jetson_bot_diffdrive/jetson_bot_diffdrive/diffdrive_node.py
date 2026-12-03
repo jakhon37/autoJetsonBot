@@ -6,7 +6,6 @@
 # https://opensource.org/licenses/MIT.
 
 import json
-import math
 import os
 import time
 
@@ -21,7 +20,7 @@ import tf2_ros
 
 from jetson_bot_diffdrive.odometry import (
     POSE_COVARIANCE_DIAGONAL, TWIST_COVARIANCE_DIAGONAL, WheelOdometry, covariance,
-    encoder_dt, parse_encoder_line)
+    encoder_dt, parse_encoder_line, quaternion_from_euler)
 from jetson_bot_diffdrive.serial_ports import com_socket_warning, find_esp32_port
 
 
@@ -286,14 +285,7 @@ class DiffDriveBridge(Node):
         self.joint_pub.publish(js)
 
     def euler_to_quaternion(self, roll, pitch, yaw):
-        qx = (math.sin(roll/2) * math.cos(pitch/2) * math.cos(yaw/2)
-              - math.cos(roll/2) * math.sin(pitch/2) * math.sin(yaw/2))
-        qy = (math.cos(roll/2) * math.sin(pitch/2) * math.cos(yaw/2)
-              + math.sin(roll/2) * math.cos(pitch/2) * math.sin(yaw/2))
-        qz = (math.cos(roll/2) * math.cos(pitch/2) * math.sin(yaw/2)
-              - math.sin(roll/2) * math.sin(pitch/2) * math.cos(yaw/2))
-        qw = (math.cos(roll/2) * math.cos(pitch/2) * math.cos(yaw/2)
-              + math.sin(roll/2) * math.sin(pitch/2) * math.cos(yaw/2))
+        qx, qy, qz, qw = quaternion_from_euler(roll, pitch, yaw)
         return Quaternion(x=qx, y=qy, z=qz, w=qw)
 
 

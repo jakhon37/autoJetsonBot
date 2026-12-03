@@ -19,7 +19,8 @@ PKG_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PKG_DIR)
 
 from jetson_bot_diffdrive.serial_ports import (  # noqa: E402
-    com_socket_warning, find_esp32_port, find_lidar_port, port_holders)
+    com_socket_warning, find_esp32_port, find_lidar_port, has_device, lidar_moved_warning,
+    lidar_tty, port_holders, stale_serial_ports)
 
 REPO_ROOT = os.path.dirname(os.path.dirname(PKG_DIR))
 
@@ -50,30 +51,41 @@ def _find_lidar_port(devices, view):
 
 def _search(devices, view, search):
     """Make up a /dev and /sys/class/tty holding the devices, and run a search on them."""
-    by_id, sysfs = view
     with tempfile.TemporaryDirectory() as root:
-        root = os.path.realpath(root)
-        dev = os.path.join(root, 'dev')
-        sys_class_tty = os.path.join(root, 'sys', 'class', 'tty')
-        by_id_dir = os.path.join(dev, 'serial', 'by-id')
-        os.makedirs(by_id_dir if by_id else dev)
-        for number, (tty, name, vendor, product_id, product) in enumerate(devices, 1):
-            open(os.path.join(dev, tty), 'w').close()  # stands in for the device node
-            if by_id:
-                os.symlink(os.path.join('..', '..', tty), os.path.join(by_id_dir, name))
-            if sysfs:
-                usb = os.path.join(root, 'sys', 'devices', 'usb1', f'1-2.{number}')
-                interface = os.path.join(usb, f'1-2.{number}:1.0')
-                # cdc_acm's tty belongs to the USB interface, a usb-serial tty to a port below it
-                device = interface if tty.startswith('ttyACM') else os.path.join(interface, tty)
-                os.makedirs(device)
-                for attr, value in zip(('idVendor', 'idProduct', 'product'),
-                                       (vendor, product_id, product)):
-                    with open(os.path.join(usb, attr), 'w') as f:
-                        f.write(value + '\n')
-                os.makedirs(os.path.join(sys_class_tty, tty))
-                os.symlink(device, os.path.join(sys_class_tty, tty, 'device'))
+        dev, sys_class_tty = _make_tree(os.path.realpath(root), devices, view)
         return search(dev, sys_class_tty), dev
+
+
+def _make_tree(root, devices, view, nodes=None):
+    """
+    Make up a /dev and /sys/class/tty under root holding the devices, and return their paths.
+
+    nodes names the device nodes /dev gets, by default the devices' own, to make up a container's
+    stale /dev.
+    """
+    by_id, sysfs = view
+    dev = os.path.join(root, 'dev')
+    sys_class_tty = os.path.join(root, 'sys', 'class', 'tty')
+    by_id_dir = os.path.join(dev, 'serial', 'by-id')
+    os.makedirs(by_id_dir if by_id else dev)
+    for tty in [device[0] for device in devices] if nodes is None else nodes:
+        open(os.path.join(dev, tty), 'w').close()  # stands in for the device node
+    for number, (tty, name, vendor, product_id, product) in enumerate(devices, 1):
+        if by_id:
+            os.symlink(os.path.join('..', '..', tty), os.path.join(by_id_dir, name))
+        if sysfs:
+            usb = os.path.join(root, 'sys', 'devices', 'usb1', f'1-2.{number}')
+            interface = os.path.join(usb, f'1-2.{number}:1.0')
+            # cdc_acm's tty belongs to the USB interface, a usb-serial tty to a port below it
+            device = interface if tty.startswith('ttyACM') else os.path.join(interface, tty)
+            os.makedirs(device)
+            for attr, value in zip(('idVendor', 'idProduct', 'product'),
+                                   (vendor, product_id, product)):
+                with open(os.path.join(usb, attr), 'w') as f:
+                    f.write(value + '\n')
+            os.makedirs(os.path.join(sys_class_tty, tty))
+            os.symlink(device, os.path.join(sys_class_tty, tty, 'device'))
+    return dev, sys_class_tty
 
 
 def test_esp32_native_usb_comes_before_its_com_socket():
@@ -147,6 +159,58 @@ def test_launch_and_the_lidar_motor_stop_share_the_lidar_rule():
         assert 'find_lidar_port' in text and "'silicon_labs'" not in text, path
 
 
+def test_a_stale_container_dev_is_spotted():
+    """Name the ports a container's /dev lacks, and its nodes with nothing behind them."""
+    # At 21:13 on 2026-12-03 the CP2102 dropped off USB while the lidar's holder had ttyUSB0 and
+    # came back as ttyUSB1. The container's /dev, a copy made when it started, kept ttyUSB0 only,
+    # and the next launch's lidar driver died opening it.
+    lidar_back = ('ttyUSB1',) + LIDAR[1:]
+    with tempfile.TemporaryDirectory() as root:
+        dev, sys_class_tty = _make_tree(root, [NATIVE, lidar_back], CONTAINER,
+                                        nodes=['ttyACM1', 'ttyUSB0'])
+        assert stale_serial_ports(dev, sys_class_tty) == (['ttyUSB1'], ['ttyUSB0'])
+        assert find_lidar_port(dev, sys_class_tty) == (None, None)
+        assert lidar_tty(sys_class_tty) == 'ttyUSB1'
+        assert has_device('ttyUSB1', sys_class_tty) and not has_device('ttyUSB0', sys_class_tty)
+        warning = lidar_moved_warning(dev, sys_class_tty)
+        assert 'ttyUSB1' in warning and './robot.sh stop f' in warning
+
+
+def test_a_dev_that_matches_is_not_stale():
+    """Find nothing stale where /dev has every port's node and no other."""
+    with tempfile.TemporaryDirectory() as root:
+        dev, sys_class_tty = _make_tree(root, [NATIVE, COM, LIDAR, CH340], HOST)
+        # The Jetson's own UARTs, ttyTHS and ttyS, are no USB serial ports, so they don't count
+        for name in ('ttyTHS0', 'ttyS0'):
+            open(os.path.join(dev, name), 'w').close()
+        os.makedirs(os.path.join(sys_class_tty, 'ttyS1'))
+        assert stale_serial_ports(dev, sys_class_tty) == ([], [])
+        assert lidar_tty(sys_class_tty) == 'ttyUSB0'
+        assert lidar_moved_warning(dev, sys_class_tty) == ''
+    with tempfile.TemporaryDirectory() as root:
+        dev, sys_class_tty = _make_tree(root, [NATIVE, CH340], CONTAINER)
+        assert lidar_tty(sys_class_tty) is None
+        assert lidar_moved_warning(dev, sys_class_tty) == ''
+
+
+def test_unreadable_sysfs_is_never_stale():
+    """Call nothing stale when sysfs can't be read, so no container is restarted for nothing."""
+    with tempfile.TemporaryDirectory() as root:
+        dev, sys_class_tty = _make_tree(root, [LIDAR], BY_ID_ONLY)
+        assert stale_serial_ports(dev, sys_class_tty) == ([], [])
+        assert lidar_tty(sys_class_tty) is None
+
+
+def test_launch_check_and_holder_share_the_stale_rules():
+    """Make the launch, robot.sh's check and the lidar's holder take these rules from here."""
+    for path, name in ((os.path.join('src', 'jetson_bot_bringup', 'launch', 'main.launch.py'),
+                        'lidar_moved_warning'),
+                       (os.path.join('tools', 'serial_ports_check.py'), 'stale_serial_ports'),
+                       (os.path.join('tools', 'lidar_motor_off.py'), 'lidar_tty')):
+        with open(os.path.join(REPO_ROOT, path), 'r') as f:
+            assert name in f.read(), path
+
+
 def test_port_holders_names_other_processes():
     """Name the processes that have a port open, but not the one asking."""
     with tempfile.NamedTemporaryFile() as port:
@@ -193,6 +257,10 @@ if __name__ == '__main__':
     test_ttyusb_is_never_the_motor_board()
     test_lidar_is_its_cp2102_not_the_first_ttyusb()
     test_no_lidar_means_none()
+    test_a_stale_container_dev_is_spotted()
+    test_a_dev_that_matches_is_not_stale()
+    test_unreadable_sysfs_is_never_stale()
+    test_launch_check_and_holder_share_the_stale_rules()
     test_launch_and_the_lidar_motor_stop_share_the_lidar_rule()
     test_com_socket_warning_says_what_to_do()
     test_launch_bridge_and_status_share_these_rules()

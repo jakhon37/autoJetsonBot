@@ -4,7 +4,8 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-"""Find the motor board's and the lidar's serial ports, for launch, the bridge, robot.sh and tools.
+"""
+Find the motor board's and the lidar's serial ports, for launch, the bridge, robot.sh and tools.
 
 It imports no ROS, so all three can share it. Both of the ESP32-S3's USB sockets show up as
 /dev/ttyACM*, but the firmware talks only on the native one, next to the RGB LED (Espressif's USB
@@ -57,7 +58,8 @@ def esp32_socket(by_id_name, usb_id):
 
 
 def find_esp32_port(dev='/dev', sys_class_tty='/sys/class/tty'):
-    """Return the motor board's port, a name for it, and its socket: 'native', 'com' or ''.
+    """
+    Return the motor board's port, a name for it, and its socket: 'native', 'com' or ''.
 
     Takes the native socket first, then the COM socket, which callers warn about, then any other
     ttyACM, and never a ttyUSB, where the lidar's CP2102 and CH340 boards sit.
@@ -86,7 +88,8 @@ def find_esp32_port(dev='/dev', sys_class_tty='/sys/class/tty'):
 
 
 def find_lidar_port(dev='/dev', sys_class_tty='/sys/class/tty'):
-    """Return the lidar's port and a name for it, or (None, None).
+    """
+    Return the lidar's port and a name for it, or (None, None).
 
     Only the RPLidar's CP2102 adapter, by its /dev/serial/by-id name or by its USB ID in sysfs,
     never just the first ttyUSB: robot.sh holds this port's DTR line to stop the lidar's motor,
@@ -108,7 +111,8 @@ def find_lidar_port(dev='/dev', sys_class_tty='/sys/class/tty'):
 
 
 def port_holders(port, proc='/proc', own_pid=None):
-    """Return the command lines of the processes that have a port open, other than this one.
+    """
+    Return the command lines of the processes that have a port open, other than this one.
 
     A process in another PID namespace, like the Jetson host's for the robot's container, isn't
     seen.

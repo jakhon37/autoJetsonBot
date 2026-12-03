@@ -36,7 +36,8 @@ def _counts(t):
 
 
 def _run(arrivals, ticks, stamped=True, read_at=None):
-    """Feed 'e' lines to the odometry on the bridge's 50 Hz timer, the way update_loop does.
+    """
+    Feed 'e' lines to the odometry on the bridge's 50 Hz timer, the way update_loop does.
 
     arrivals maps each line's number to when it reaches the Jetson, and ticks are when the
     timer reads the port. Line i holds the counts the ESP32 read at read_at[i] (i periods
@@ -61,7 +62,11 @@ def _run(arrivals, ticks, stamped=True, read_at=None):
 
 
 def _bunched_lines():
-    """A 50 Hz ESP32 and a jittery 50 Hz timer: lines read together, late, after a stall, lost."""
+    """
+    Make up a 50 Hz ESP32 and a jittery 50 Hz timer.
+
+    Some lines are read together, some late or after a stall, and one is lost.
+    """
     arrivals = {i: i * PERIOD + 0.0003 for i in range(60)}
     del arrivals[50]  # lost on the way
     ticks = [k * PERIOD + 0.001 for k in range(60)]
@@ -127,7 +132,8 @@ def test_lines_without_a_stamp_count_one_period_each():
 
 
 def test_mean_speed_is_unbiased_when_the_timer_runs_late():
-    """On a busy Jetson the speeds average out to the wheels' speed, stamped or not.
+    """
+    On a busy Jetson the speeds average out to the wheels' speed, stamped or not.
 
     A minute of lines, with a third of the timer's ticks late by up to 15 ms and 3% of
     them after a stall of 20 to 120 ms. Timing each line by its tick, at least 1/50 s,

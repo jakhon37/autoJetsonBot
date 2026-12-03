@@ -24,6 +24,7 @@ from jetson_bot_diffdrive.odometry import (
     encoder_dt, parse_encoder_line)
 from jetson_bot_diffdrive.serial_ports import com_socket_warning, find_esp32_port
 
+
 class DiffDriveBridge(Node):
     def __init__(self):
         super().__init__('diffdrive_bridge')
@@ -38,7 +39,7 @@ class DiffDriveBridge(Node):
         # Rate of the ESP32's 'e' lines. Only lines without the ESP32's time use it: each
         # counts as one period, so it must match the firmware's rate.
         self.declare_parameter('encoder_rate', 50.0)
-        self.declare_parameter('publish_tf', True) # Added for EKF compatibility
+        self.declare_parameter('publish_tf', True)  # Added for EKF compatibility
         # Same names as diff_drive_controller's, which publishes /odom in simulation
         self.declare_parameter('pose_covariance_diagonal', list(POSE_COVARIANCE_DIAGONAL))
         self.declare_parameter('twist_covariance_diagonal', list(TWIST_COVARIANCE_DIAGONAL))
@@ -126,7 +127,8 @@ class DiffDriveBridge(Node):
         return port
 
     def cmd_vel_callback(self, msg):
-        if not self.ser: return
+        if not self.ser:
+            return
 
         # Kinematics: Linear/Angular to Wheel Velocities (m/s)
         v_l = msg.linear.x - (msg.angular.z * self.wheel_sep / 2.0)
@@ -139,7 +141,7 @@ class DiffDriveBridge(Node):
         cmd = f"m {v_l:.3f} {v_r_fixed:.3f}\r"
         try:
             self.ser.write(cmd.encode())
-            self.ser.flush() # CRITICAL: Ensure data is actually sent
+            self.ser.flush()  # CRITICAL: Ensure data is actually sent
             self.last_tx_time = time.time()
             self.tx_ok += 1
             self.get_logger().debug(f"TX: {cmd.strip()}")
@@ -221,8 +223,10 @@ class DiffDriveBridge(Node):
 
     def publish_status(self):
         now = time.time()
+
         def age(ts):
             return -1.0 if ts <= 0.0 else round(now - ts, 3)
+
         msg = String()
         payload = {
             'connected': self.ser is not None and getattr(self.ser, 'is_open', False),
@@ -282,11 +286,16 @@ class DiffDriveBridge(Node):
         self.joint_pub.publish(js)
 
     def euler_to_quaternion(self, roll, pitch, yaw):
-        qx = math.sin(roll/2) * math.cos(pitch/2) * math.cos(yaw/2) - math.cos(roll/2) * math.sin(pitch/2) * math.sin(yaw/2)
-        qy = math.cos(roll/2) * math.sin(pitch/2) * math.cos(yaw/2) + math.sin(roll/2) * math.cos(pitch/2) * math.sin(yaw/2)
-        qz = math.cos(roll/2) * math.cos(pitch/2) * math.sin(yaw/2) - math.sin(roll/2) * math.sin(pitch/2) * math.cos(yaw/2)
-        qw = math.cos(roll/2) * math.cos(pitch/2) * math.cos(yaw/2) + math.sin(roll/2) * math.sin(pitch/2) * math.cos(yaw/2)
+        qx = (math.sin(roll/2) * math.cos(pitch/2) * math.cos(yaw/2)
+              - math.cos(roll/2) * math.sin(pitch/2) * math.sin(yaw/2))
+        qy = (math.cos(roll/2) * math.sin(pitch/2) * math.cos(yaw/2)
+              + math.sin(roll/2) * math.cos(pitch/2) * math.sin(yaw/2))
+        qz = (math.cos(roll/2) * math.cos(pitch/2) * math.sin(yaw/2)
+              - math.sin(roll/2) * math.sin(pitch/2) * math.cos(yaw/2))
+        qw = (math.cos(roll/2) * math.cos(pitch/2) * math.cos(yaw/2)
+              + math.sin(roll/2) * math.sin(pitch/2) * math.cos(yaw/2))
         return Quaternion(x=qx, y=qy, z=qz, w=qw)
+
 
 def main(args=None):
     rclpy.init(args=args)
@@ -298,6 +307,7 @@ def main(args=None):
     finally:
         node.destroy_node()
         rclpy.shutdown()
+
 
 if __name__ == '__main__':
     main()

@@ -11,7 +11,7 @@ How to connect, start and check the real robot. The parts and wiring are in [HAR
 | IMX219 camera | The Jetson's CAM0 connector, by CSI ribbon, with the power off | `/dev/video0`, if it was found at boot |
 
 - **Use the ESP32-S3's native socket, not COM.** Its COM socket (a CH343, `1a86:55d3`) also shows up as `/dev/ttyACM0`, but the firmware doesn't talk there, so the bridge gets no wheel or IMU data. When the COM socket is all they find, launch's hardware audit and `./robot.sh status` say so.
-- **Plug in first, then start the container.** Docker only sees USB devices that exist when the container starts, so restart it after plugging anything in.
+- **Plug in first, then start the container.** Docker only sees USB devices that exist when the container starts, so restart it after plugging anything in. Hardware launches through `robot.sh` do that by themselves when the ports have changed.
 - **Connect the camera with the power off, then boot.** The Jetson looks for a CSI camera only at boot, and plugging one in while powered can damage it. `journalctl -k -b | grep imx219` shows `subdev imx219 9-0010 bound` when it was found.
 - **Power.** The Jetson runs from its mains adapter, through the DC jack and the switch beside it, or from its battery, through the next switch. Have only one of those two switches on at a time. The motors run only with the switch on the right side wall on. "Power off" in this guide means all three switches off. [HARDWARE.md](../architecture/HARDWARE.md#power) lists the controls, numbered as on the rear photo at the top of that page.
 
@@ -29,6 +29,8 @@ Motor board: talking on /dev/ttyACM0, 56 e and 54 i lines in 1.0 s.
 ```
 
 It launches only when the board talks. If it refuses, its message says why: the board still silent, not on USB, on its COM socket, or its port in use by another program. For a board that stays silent, unplug its USB cable for 5 s and launch again. `./robot.sh esp32-reset` runs the same check without launching, with the stack down. `ESP32_CHECK=0 ./robot.sh robot` launches without it, for example to try the lidar alone.
+
+Before the motor board, it checks that the container's `/dev` has the USB serial ports the kernel has now. That `/dev` is a copy made when the container started, and a board that drops off USB while its port is open comes back under the next free name, which the copy lacks. At 21:13 on 2026-12-03 the lidar's CP2102 dropped off USB and came back as `ttyUSB1`, and the next launch's lidar driver died on the dead `ttyUSB0`. Now a launch that finds the copy stale says what is wrong and restarts the container, which copies `/dev` again. `./robot.sh status` shows the same check on its `Serial:` line. The lidar's motor stop lets go of the port as soon as the adapter drops off, so it can come back under the same name, and then holds it again.
 
 The ESP32-S3's RGB LED shows yellow while booting, green when ready, red for an IMU error, and a blue pulse for each motor command.
 

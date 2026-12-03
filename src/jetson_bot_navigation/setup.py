@@ -20,7 +20,7 @@ setup(
     maintainer='jakhon37',
     maintainer_email='jakhon37@gmail.com',
     description='Navigation and path planning configurations for autoJetsonBot.',
-    license='Apache-2.0',
+    license='MIT',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [

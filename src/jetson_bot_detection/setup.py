@@ -1,6 +1,6 @@
-from setuptools import find_packages, setup
 import os
-from glob import glob
+
+from setuptools import find_packages, setup
 
 package_name = 'jetson_bot_detection'
 
@@ -13,7 +13,7 @@ setup(
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
         # Include MobileNetSSD models
-        (os.path.join('share', package_name, 'resource'), 
+        (os.path.join('share', package_name, 'resource'),
          ['resource/MobileNetSSD_deploy.caffemodel', 'resource/MobileNetSSD_deploy.prototxt.txt']),
     ],
     install_requires=['setuptools'],
@@ -21,7 +21,7 @@ setup(
     maintainer='jakhon37',
     maintainer_email='jakhon37@gmail.com',
     description='Object detection using MobileNetSSD for autoJetsonBot.',
-    license='Apache-2.0',
+    license='MIT',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [

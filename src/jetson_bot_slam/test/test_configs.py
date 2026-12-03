@@ -1,16 +1,8 @@
-# Copyright 2026 Mac37
+# Copyright 2026 NODIROV JAKHONGIR
 #
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
 
 import os
 
@@ -31,7 +23,6 @@ def test_slam_yaml_validity():
             print("✅ SLAM Config YAML is valid")
         except yaml.YAMLError as e:
             assert False, f"YAML Parsing failed: {str(e)}"
-
 
 
 def test_slam_reads_odometry_from_tf():

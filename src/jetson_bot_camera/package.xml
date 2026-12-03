@@ -5,7 +5,7 @@
   <version>0.0.0</version>
   <description>Publishes an MJPEG stream, such as the robot's CSI camera served by tools/csi_camera_server.py, as ROS images.</description>
   <maintainer email="jakhon37@gmail.com">jakhon37</maintainer>
-  <license>Apache-2.0</license>
+  <license>MIT</license>
 
   <depend>rclpy</depend>
   <depend>sensor_msgs</depend>

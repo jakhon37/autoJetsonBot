@@ -1,3 +1,9 @@
+# Copyright 2026 NODIROV JAKHONGIR
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """Read a camera_info YAML as camera_calibration_parsers writes it. Imports no ROS."""
 
 import yaml

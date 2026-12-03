@@ -1,3 +1,9 @@
+# Copyright 2026 NODIROV JAKHONGIR
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """Split an MJPEG HTTP stream into JPEG frames. Imports no ROS, so the tests run anywhere."""
 
 SOI = b'\xff\xd8'  # JPEG start of image

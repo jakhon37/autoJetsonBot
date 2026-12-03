@@ -1,6 +1,6 @@
-from setuptools import find_packages, setup
-import os
 from glob import glob
+
+from setuptools import find_packages, setup
 
 package_name = 'jetson_bot_gui'
 
@@ -22,7 +22,7 @@ setup(
     maintainer='jakhon37',
     maintainer_email='jakhon37@gmail.com',
     description='Web GUI for autoJetsonBot',
-    license='Apache-2.0',
+    license='MIT',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [

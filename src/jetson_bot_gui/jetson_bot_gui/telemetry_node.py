@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
+# Copyright 2026 NODIROV JAKHONGIR
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 import json
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import BatteryState
 from std_msgs.msg import String
 import psutil
+
 
 class TelemetryNode(Node):
     def __init__(self):
@@ -16,7 +23,7 @@ class TelemetryNode(Node):
 
         # Publishers
         self.battery_pub = self.create_publisher(BatteryState, 'battery_state', 10)
-        self.system_pub  = self.create_publisher(String, '/telemetry/system', 10)
+        self.system_pub = self.create_publisher(String, '/telemetry/system', 10)
 
         # Timer for publishing (1 Hz)
         self.timer = self.create_timer(1.0, self.timer_callback)
@@ -60,14 +67,14 @@ class TelemetryNode(Node):
             if self.battery_level < 20.0:
                 self.battery_level = 100.0  # Reset for sim
 
-        msg.percentage      = self.battery_level / 100.0
-        msg.voltage         = 12.0 * (self.battery_level / 100.0)
+        msg.percentage = self.battery_level / 100.0
+        msg.voltage = 12.0 * (self.battery_level / 100.0)
         msg.design_capacity = 5000.0  # mAh
         self.battery_pub.publish(msg)
 
         # 2. System Stats — published as JSON string on /telemetry/system
-        cpu  = psutil.cpu_percent()
-        mem  = psutil.virtual_memory().percent
+        cpu = psutil.cpu_percent()
+        mem = psutil.virtual_memory().percent
         temp = self._read_temperature()  # None when unavailable
 
         payload = json.dumps({
@@ -82,6 +89,7 @@ class TelemetryNode(Node):
             f"CPU: {cpu}%  Mem: {mem}%  Temp: {temp}°C  Bat: {self.battery_level:.1f}%"
         )
 
+
 def main(args=None):
     rclpy.init(args=args)
     node = TelemetryNode()
@@ -92,6 +100,7 @@ def main(args=None):
     finally:
         node.destroy_node()
         rclpy.shutdown()
+
 
 if __name__ == '__main__':
     main()

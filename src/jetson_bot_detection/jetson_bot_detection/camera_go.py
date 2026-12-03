@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
+# Copyright 2025 NODIROV JAKHONGIR
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image
 from cv_bridge import CvBridge
 import cv2
+
 
 class CameraPublisher(Node):
     def __init__(self):
@@ -44,6 +51,7 @@ class CameraPublisher(Node):
             self.cap.release()
         super().destroy_node()
 
+
 def main(args=None):
     rclpy.init(args=args)
     node = CameraPublisher()
@@ -54,6 +62,7 @@ def main(args=None):
     finally:
         node.destroy_node()
         rclpy.shutdown()
+
 
 if __name__ == '__main__':
     main()

@@ -1,6 +1,14 @@
-import os
+# Copyright 2026 NODIROV JAKHONGIR
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
+import functools
 import http.server
+import os
 import threading
+
 from ament_index_python.packages import get_package_share_directory
 import rclpy
 from rclpy.node import Node
@@ -47,8 +55,7 @@ class WebServerNode(Node):
         self.thread.start()
 
     def serve_forever(self):
-        handler = lambda *args, **kwargs: TimedHandler(
-            *args, directory=self.web_dir, **kwargs)
+        handler = functools.partial(TimedHandler, directory=self.web_dir)
 
         try:
             self.httpd = ThreadedHTTPServer(('0.0.0.0', self.port), handler)
@@ -67,6 +74,7 @@ class WebServerNode(Node):
                 pass
         super().destroy_node()
 
+
 def main(args=None):
     rclpy.init(args=args)
     node = WebServerNode()
@@ -77,6 +85,7 @@ def main(args=None):
     finally:
         node.destroy_node()
         rclpy.shutdown()
+
 
 if __name__ == '__main__':
     main()

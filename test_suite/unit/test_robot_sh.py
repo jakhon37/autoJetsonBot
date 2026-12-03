@@ -188,5 +188,150 @@ class TestRobotShMapSaving(unittest.TestCase):
         self.assertIn("All processes terminated", result.stdout)
 
 
+# A docker that says the container runs. Each call of tools/esp32_check.py exits with the next of
+# $CHECK_CODES. pgrep finds the stack only when $STACK_RUNNING is 1, and never slam_toolbox or the
+# lidar's holder. The unified YAML's use_sim reads true when $YAML_SIM is 1. Every call is logged.
+BOARD_DOCKER_STUB = r"""
+echo "$*" >> "$DOCKER_LOG"
+case "$1" in
+    ps) echo auto_ros_humble; exit 0 ;;
+    exec) ;;
+    *) exit 0 ;;
+esac
+case "$*" in
+    *esp32_check.py*)
+        n=$(grep -c esp32_check.py "$DOCKER_LOG")
+        code=$(echo "$CHECK_CODES" | cut -d' ' -f"$n")
+        echo "Motor board: check $n"
+        exit "${code:-0}" ;;
+    *"pgrep -f main.launch.py"*) [ "$STACK_RUNNING" = 1 ]; exit ;;
+    *"pgrep -f lidar_motor_off.py"*|*"pgrep -f lib/slam_toolbox/"*) exit 1 ;;
+    *" python3 -"*)
+        script=$(cat)
+        case "$script" in
+            *use_sim*) [ "$YAML_SIM" = 1 ]; exit ;;
+        esac ;;
+esac
+exit 0
+"""
+
+
+@unittest.skipIf(os.path.exists("/etc/nv_tegra_release"),
+                 "a launch would start the camera server on this Jetson")
+class TestRobotShMotorBoardCheck(unittest.TestCase):
+    """Test that hardware launches check the motor board first, and act on what it finds"""
+
+    def run_robot_sh(self, *args, codes="0", yaml_sim=False, stack_running=False, **env):
+        stub_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, stub_dir)
+        for name, body in (("docker", BOARD_DOCKER_STUB), ("sleep", "exit 0\n")):
+            path = os.path.join(stub_dir, name)
+            with open(path, "w") as f:
+                f.write("#!/bin/sh\n" + body)
+            os.chmod(path, 0o755)
+        self.docker_log = os.path.join(stub_dir, "docker.log")
+        open(self.docker_log, "w").close()
+        run_env = {name: value for name, value in os.environ.items() if name != "ESP32_CHECK"}
+        run_env.update(PATH=stub_dir + os.pathsep + os.environ.get("PATH", ""),
+                       DOCKER_LOG=self.docker_log, CHECK_CODES=codes,
+                       YAML_SIM="1" if yaml_sim else "0",
+                       STACK_RUNNING="1" if stack_running else "0",
+                       CONTAINER_NAME="auto_ros_humble", **env)
+        return subprocess.run(["bash", ROBOT_SH, *args], cwd=REPO_ROOT, env=run_env,
+                              capture_output=True, text=True, timeout=30)
+
+    def calls(self):
+        with open(self.docker_log) as f:
+            return f.read().splitlines()
+
+    def checks(self):
+        return [call for call in self.calls() if "esp32_check.py" in call]
+
+    def launched(self):
+        return any("ros2 launch" in call for call in self.calls())
+
+    def lidar_held(self):
+        return any("lidar_motor_off.py >" in call for call in self.calls())
+
+    def test_a_talking_board_is_launched(self):
+        """Test that robot checks the board, with recovery, before it launches"""
+        result = self.run_robot_sh("robot")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.checks(),
+                         ["exec auto_ros_humble python3 /autonomous_ROS/tools/esp32_check.py "
+                          "--recover"])
+        calls = self.calls()
+        launch = next(i for i, call in enumerate(calls) if "ros2 launch" in call)
+        self.assertLess(calls.index(self.checks()[0]), launch)
+        stop = next(i for i, call in enumerate(calls) if "pgrep -f lib/slam_toolbox/" in call)
+        self.assertLess(stop, calls.index(self.checks()[0]), "the bridge must be stopped first")
+
+    def test_a_silent_board_is_not_launched(self):
+        """Test that a failed check stops the launch, and holds the lidar's motor stopped"""
+        for code in ("1", "2", "4"):
+            result = self.run_robot_sh("robot", codes=code)
+            self.assertEqual(result.returncode, 1, code)
+            self.assertIn("Not launching", result.stdout + result.stderr)
+            self.assertFalse(self.launched(), code)
+            self.assertTrue(self.lidar_held(), code)
+
+    def test_a_moved_board_restarts_the_container_once(self):
+        """Test that a board on a port the container lacks restarts it, once, and checks again"""
+        result = self.run_robot_sh("robot", codes="3 0")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.calls().count("restart auto_ros_humble"), 1)
+        self.assertEqual(len(self.checks()), 2)
+        self.assertTrue(self.launched())
+
+        result = self.run_robot_sh("robot", codes="3 3")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.calls().count("restart auto_ros_humble"), 1)
+        self.assertEqual(len(self.checks()), 2)
+        self.assertFalse(self.launched())
+
+    def test_only_hardware_launches_are_checked(self):
+        """Test that the check follows main.launch.py's rule for simulation: the last sim:=, or
+        else the unified YAML's use_sim"""
+        for args, yaml_sim, checked in ((("sim",), False, False),
+                                        (("robot",), True, True),
+                                        (("robot", "sim:=true"), False, False),
+                                        (("nav", "sim:=TRUE"), False, False),
+                                        (("map2nav",), False, True),
+                                        (("up",), False, True),
+                                        (("up",), True, False)):
+            result = self.run_robot_sh(*args, yaml_sim=yaml_sim)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(len(self.checks()), 1 if checked else 0, (args, yaml_sim))
+            self.assertTrue(self.launched(), args)
+
+    def test_the_check_can_be_skipped(self):
+        """Test that ESP32_CHECK=0 launches without the check, and says so"""
+        result = self.run_robot_sh("robot", codes="1", ESP32_CHECK="0")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.checks(), [])
+        self.assertIn("ESP32_CHECK=0", result.stdout + result.stderr)
+        self.assertTrue(self.launched())
+
+    def test_esp32_reset_runs_the_check_alone(self):
+        """Test that esp32-reset runs the check, launches nothing, and refuses while the stack
+        runs"""
+        for codes, status in (("0", 0), ("1", 1), ("2", 2)):
+            result = self.run_robot_sh("esp32-reset", codes=codes)
+            self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+            self.assertEqual(len(self.checks()), 1)
+            self.assertFalse(self.launched())
+            self.assertFalse(self.lidar_held(), "nothing ended the lidar's holder")
+
+        result = self.run_robot_sh("esp32-reset", codes="3 0")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.calls().count("restart auto_ros_humble"), 1)
+        self.assertTrue(self.lidar_held(), "the restart ended the lidar's holder")
+
+        result = self.run_robot_sh("esp32-reset", stack_running=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("The stack is running", result.stdout + result.stderr)
+        self.assertEqual(self.checks(), [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -50,6 +50,8 @@ CORE COMMANDS:
     stop f      Restart the container first: stops without saving the map
     camera-color  Measure the camera's colour shading: cover the lens with white paper first
     lidar-off   Stop the lidar's motor while the stack is down, for example after a boot
+    esp32-reset Check that the motor board talks, and wake it if it's silent in its ROM download
+                mode. Every hardware launch does this first. The stack must be down.
 
 UTILITY COMMANDS:
     image       Build the Docker image (Humble by default)
@@ -70,6 +72,8 @@ ENVIRONMENT:
     CAMERA_FLIP    0 (default) none, 1 rotate 90 deg left, 2 rotate 180 deg, 3 rotate 90 deg right
     CAMERA_WIDTH, CAMERA_HEIGHT, CAMERA_FPS   820, 616 and 15 by default (full field of view)
     Example:    CAMERA_FLIP=2 ./robot.sh robot
+    ESP32_CHECK    1 (default) checks the motor board before a hardware launch, 0 launches without
+                   it, for example to try the lidar alone
 
 EXAMPLES:
     ./robot.sh image           # docker build -f Dockerfile.humble -t auto_ros:humble
@@ -164,6 +168,19 @@ _launch() {
     local EXTRA_ARGS="$*"
     log_info "Launching Robot System with: ${EXTRA_ARGS:-"YAML Defaults"}"
     check_container
+    if ! launch_uses_sim "$EXTRA_ARGS"; then
+        local board_rc=0
+        if [[ "${ESP32_CHECK:-1}" == "0" ]]; then
+            log_warn "Motor board not checked (ESP32_CHECK=0)."
+        else
+            check_motor_board || board_rc=$?
+        fi
+        if [[ $board_rc -ne 0 ]]; then
+            log_error "Not launching: without the motor board's lines there would be no wheel or IMU data. ESP32_CHECK=0 in front of the command launches anyway."
+            stop_lidar_motor  # the stop before this freed it, so it would spin
+            exit 1
+        fi
+    fi
     if [[ " ${EXTRA_ARGS} " != *" sim:=true "* ]]; then
         start_camera_server
     fi
@@ -311,6 +328,53 @@ stop_lidar_motor() {
         "python3 /autonomous_ROS/tools/lidar_motor_off.py > /tmp/lidar_motor_off.log 2>&1"
     sleep 1
     docker exec "$CONTAINER_NAME" head -3 /tmp/lidar_motor_off.log 2>/dev/null || true
+}
+
+# Whether a launch with these arguments simulates, by main.launch.py's rule: the last sim:= if
+# there is one, or else use_sim in unified_robot_config.yaml, which counts as true when unreadable.
+launch_uses_sim() {
+    local words word value=""
+    read -ra words <<< "$1"
+    for word in "${words[@]}"; do
+        if [[ "$word" == sim:=* ]]; then
+            value="${word#sim:=}"
+        fi
+    done
+    if [[ -n "$value" ]]; then
+        [[ "${value,,}" == "true" ]]
+        return
+    fi
+    docker exec -i "$CONTAINER_NAME" python3 - <<'PY'
+import sys
+import yaml
+try:
+    with open('/autonomous_ROS/src/jetson_bot_bringup/config/unified_robot_config.yaml') as f:
+        use_sim = yaml.safe_load(f)['global']['ros__parameters'].get('use_sim', True)
+except Exception:
+    use_sim = True
+sys.exit(0 if use_sim else 1)
+PY
+}
+
+# The ESP32-S3 motor board has come up silent in its ROM download mode after power-ups, and a
+# launch then gets no wheel or IMU data. tools/esp32_check.py listens to it for a second, sending
+# nothing. When it hears nothing, it confirms download mode and wakes the board with esptool's
+# watchdog reset, which writes nothing to the board. If the board comes back on a port the
+# container has no device node for, the container is restarted once and the board checked again.
+# Returns the check's exit status, 0 when the board talks.
+MOTOR_BOARD_RESTARTED=0
+check_motor_board() {
+    local rc=0
+    docker exec "$CONTAINER_NAME" python3 /autonomous_ROS/tools/esp32_check.py --recover || rc=$?
+    if [[ $rc -eq 3 ]]; then
+        log_info "Restarting the container, so it sees the motor board's port..."
+        docker restart "$CONTAINER_NAME" >/dev/null
+        sleep 2
+        MOTOR_BOARD_RESTARTED=1
+        rc=0
+        docker exec "$CONTAINER_NAME" python3 /autonomous_ROS/tools/esp32_check.py --recover || rc=$?
+    fi
+    return $rc
 }
 
 # Stops the stack, saving SLAM's map first when mapping, over the map the config names.
@@ -641,6 +705,8 @@ else:
     else:
         print(f"Encoders:   {RED}FAIL{NC}  no e-lines (open-loop drive still possible)")
         print(f"            last RX: {last_rx}")
+        print("            A silent board may be in its ROM download mode: "
+              "./robot.sh stop f, then ./robot.sh esp32-reset")
     if 0 <= imu_age <= 1.5:
         print(f"IMU serial: {GREEN}OK{NC}  {imu_txt}  ({data.get('imu_ok', 0)} pkts)")
     else:
@@ -760,6 +826,19 @@ case "${1:-help}" in
     status)          show_status ;;
     camera-color)    calibrate_camera_color ;;
     lidar-off)       check_container; stop_lidar_motor ;;
+    esp32-reset)
+        check_container
+        if docker exec "$CONTAINER_NAME" pgrep -f main.launch.py >/dev/null 2>&1; then
+            log_error "The stack is running, and its bridge has the motor board's port. Stop it first: ./robot.sh stop f"
+            exit 1
+        fi
+        board_rc=0
+        check_motor_board || board_rc=$?
+        if [[ $MOTOR_BOARD_RESTARTED -eq 1 ]]; then
+            stop_lidar_motor  # the restart ended the lidar's holder
+        fi
+        exit $board_rc
+        ;;
     remote)          print_remote_access ;;
     logs)            docker exec "$CONTAINER_NAME" tail -f /tmp/sim.log ;;
     verify)          verify_fusion ;;

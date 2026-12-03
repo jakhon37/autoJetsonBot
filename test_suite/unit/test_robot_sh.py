@@ -3,6 +3,7 @@ robot.sh Tests
 Checks the command dispatcher with stub commands, so no Docker or ROS is needed
 """
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -11,6 +12,11 @@ import unittest
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ROBOT_SH = os.path.join(REPO_ROOT, "robot.sh")
+
+# robot.sh's stop and launch paths act on the Jetson host's camera server, so the tests that run
+# them skip on a Jetson. /etc/nv_tegra_release is on the host only, but a container shares the
+# host's kernel, and L4T's kernel release ends in "-tegra", so this holds in the robot's container.
+ON_JETSON = os.path.exists("/etc/nv_tegra_release") or "tegra" in platform.release()
 
 # Stand-ins for the commands `./robot.sh watch` runs. docker only answers `ps`, so
 # show_status finds no launch and returns early. sleep fails on its second call,
@@ -106,8 +112,7 @@ exit 0
 """
 
 
-@unittest.skipIf(os.path.exists("/etc/nv_tegra_release"),
-                 "stop would end a camera server running on this Jetson")
+@unittest.skipIf(ON_JETSON, "stop would end a camera server running on this Jetson")
 class TestRobotShMapSaving(unittest.TestCase):
     """Test that robot.sh saves SLAM's map through tools/save_map.py and acts on the result"""
 
@@ -216,8 +221,7 @@ exit 0
 """
 
 
-@unittest.skipIf(os.path.exists("/etc/nv_tegra_release"),
-                 "a launch would start the camera server on this Jetson")
+@unittest.skipIf(ON_JETSON, "a launch would start the camera server on this Jetson")
 class TestRobotShMotorBoardCheck(unittest.TestCase):
     """Test that hardware launches check the motor board first, and act on what it finds"""
 

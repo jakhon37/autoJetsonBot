@@ -1,3 +1,9 @@
+# Copyright 2026 NODIROV JAKHONGIR
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """Find the motor board's and the lidar's serial ports, for launch, the bridge, robot.sh and tools.
 
 It imports no ROS, so all three can share it. Both of the ESP32-S3's USB sockets show up as

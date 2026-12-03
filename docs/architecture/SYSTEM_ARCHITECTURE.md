@@ -8,7 +8,7 @@ One ROS 2 stack serves two robots: a Gazebo digital twin and the real one. Both 
 
 ```mermaid
 flowchart LR
-    op["Operator<br/>Web dashboard :8000 via rosbridge :9090<br/>RViz over VNC :5900"]
+    op["Operator<br/>Web dashboard :8000 via rosbridge :9090<br/>RViz over VNC :5901"]
     core["Shared stack<br/>slam_toolbox, or AMCL + map_server<br/>Nav2: planner, DWB controller, behaviours<br/>robot_localization EKF → /odom_filtered"]
     sim["Simulation drivers<br/>Gazebo Classic lidar, IMU, camera plugins<br/>diff_cont via gazebo_ros2_control"]
     hw["Hardware drivers<br/>diffdrive_node: ESP32-S3 serial bridge<br/>imu_bridge_node + Madgwick<br/>rplidar node"]
@@ -158,7 +158,7 @@ flowchart LR
 
 - **One image:** It holds ROS 2 Humble, Nav2, `slam_toolbox`, `robot_localization`, `rosbridge`, `web_video_server`, and Gazebo where apt has it (amd64).
 - **Bind mount:** The repo is mounted at `/autonomous_ROS`, so a build inside the container writes `build/` and `install/` into the repo folder.
-- **Host networking:** The container uses the host's network and runs privileged, so it reaches the USB devices and serves ports 8000, 9090, 8080 and 5900 directly. Docker only sees USB devices present when the container starts.
+- **Host networking:** The container uses the host's network and runs privileged, so it reaches the USB devices and serves ports 8000, 9090, 8080 and 5901 directly. Docker only sees USB devices present when the container starts.
 
 ## Ports
 
@@ -167,9 +167,9 @@ flowchart LR
 | 8000 | Web dashboard (static HTTP from `jetson_bot_gui`) |
 | 9090 | rosbridge WebSocket, no authentication |
 | 8080 | `web_video_server` |
-| 5900 | VNC to the container's virtual display (RViz, Gazebo), no password |
+| 5901 | VNC to the container's virtual display (RViz, Gazebo), no password. Not 5900, which GNOME's screen sharing (vino-server) holds on the Jetson. `VNC_PORT` picks another |
 
-Ports 9090 and 5900 have no authentication, so keep the robot on a trusted network or use the SSH tunnel that `./robot.sh remote` prints.
+Ports 9090 and 5901 have no authentication, so keep the robot on a trusted network or use the SSH tunnel that `./robot.sh remote` prints.
 
 ## Known Issues
 

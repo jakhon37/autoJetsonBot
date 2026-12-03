@@ -1,3 +1,9 @@
+# Copyright 2026 NODIROV JAKHONGIR
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """Unit tests for reading camera_info YAML. camera_info_file.py imports no ROS."""
 import glob
 import os

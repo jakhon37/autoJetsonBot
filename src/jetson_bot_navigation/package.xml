@@ -5,7 +5,7 @@
   <version>0.0.0</version>
   <description>Navigation and path planning configurations for autoJetsonBot.</description>
   <maintainer email="jakhon37@gmail.com">jakhon37</maintainer>
-  <license>Apache-2.0</license>
+  <license>MIT</license>
 
   <depend>nav2_bringup</depend>
 

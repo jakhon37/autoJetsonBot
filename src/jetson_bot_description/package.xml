@@ -5,7 +5,7 @@
   <version>0.0.0</version>
   <description>URDF and physical description of the autoJetsonBot platform.</description>
   <maintainer email="jakhon37@gmail.com">jakhon37</maintainer>
-  <license>Apache-2.0</license>
+  <license>MIT</license>
 
   <depend>robot_state_publisher</depend>
   <depend>urdf</depend>

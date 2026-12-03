@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# Copyright 2025 NODIROV JAKHONGIR
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 import os
 import rclpy
 from rclpy.node import Node
@@ -8,22 +14,22 @@ from cv_bridge import CvBridge
 import numpy as np
 from ament_index_python.packages import get_package_share_directory
 
+
 class ObjectDetectionNode(Node):
     def __init__(self):
         super().__init__('object_detection_node')
-        
+
         # Parameters
         self.declare_parameter('confidence_threshold', 0.5)
         self.declare_parameter('input_topic', '/image_raw')
         self.declare_parameter('output_topic', 'jetson_bot_detection/image')
-        
-        confidence_threshold = self.get_parameter('confidence_threshold').value
+
         input_topic = self.get_parameter('input_topic').value
         output_topic = self.get_parameter('output_topic').value
 
         # Publisher for annotated images
         self.publisher_ = self.create_publisher(Image, output_topic, 10)
-        
+
         # Subscriber for input images
         self.subscription = self.create_subscription(
             Image,
@@ -31,7 +37,7 @@ class ObjectDetectionNode(Node):
             self.image_callback,
             10
         )
-        
+
         self.bridge = CvBridge()
 
         # Load the pre-trained MobileNetSSD model
@@ -41,16 +47,16 @@ class ObjectDetectionNode(Node):
         except Exception:
             # Fallback for local development
             resource_dir = os.path.join(os.path.dirname(__file__), '..', 'resource')
-            
+
         prototxt_path = os.path.join(resource_dir, 'MobileNetSSD_deploy.prototxt.txt')
         model_path = os.path.join(resource_dir, 'MobileNetSSD_deploy.caffemodel')
-        
+
         if not os.path.exists(prototxt_path) or not os.path.exists(model_path):
             self.get_logger().error(f"Model files not found in {resource_dir}")
             raise FileNotFoundError(f"Model files not found in {resource_dir}")
-            
+
         self.net = cv2.dnn.readNetFromCaffe(prototxt_path, model_path)
-        
+
         # Define the class labels MobileNetSSD was trained to detect
         self.CLASSES = [
             "background", "aeroplane", "bicycle", "bird", "boat",
@@ -58,7 +64,7 @@ class ObjectDetectionNode(Node):
             "dog", "horse", "motorbike", "person", "pottedplant", "sheep",
             "sofa", "train", "tvmonitor"
         ]
-        
+
         self.get_logger().info(f"Object Detection Node started. Subscribed to {input_topic}")
 
     def image_callback(self, msg):
@@ -103,6 +109,7 @@ class ObjectDetectionNode(Node):
     def destroy_node(self):
         super().destroy_node()
 
+
 def main(args=None):
     rclpy.init(args=args)
     node = ObjectDetectionNode()
@@ -113,6 +120,7 @@ def main(args=None):
     finally:
         node.destroy_node()
         rclpy.shutdown()
+
 
 if __name__ == '__main__':
     main()

@@ -1,6 +1,6 @@
-from setuptools import setup
-import os
 from glob import glob
+
+from setuptools import setup
 
 package_name = 'jetson_bot_bringup'
 
@@ -21,7 +21,7 @@ setup(
     maintainer='jakhon37',
     maintainer_email='jakhon37@gmail.com',
     description='Main bringup and orchestration for autoJetsonBot.',
-    license='Apache-2.0',
+    license='MIT',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [

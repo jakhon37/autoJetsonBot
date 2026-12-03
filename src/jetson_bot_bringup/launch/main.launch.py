@@ -1,3 +1,9 @@
+# Copyright 2026 NODIROV JAKHONGIR
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 import os
 import urllib.error
 import urllib.request
@@ -5,10 +11,10 @@ import yaml
 import json
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction, OpaqueFunction
+from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
+                            TimerAction)
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration, PythonExpression
-from launch.conditions import IfCondition
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 # Shared with the bridge and ./robot.sh, so all of them take the same motor board and lidar ports
@@ -43,7 +49,6 @@ def launch_setup(context, *args, **kwargs):
     pkg_description = get_package_share_directory('jetson_bot_description')
     pkg_navigation = get_package_share_directory('jetson_bot_navigation')
     pkg_slam = get_package_share_directory('jetson_bot_slam')
-    pkg_imu = get_package_share_directory('jetson_bot_imu')
     pkg_gui = get_package_share_directory('jetson_bot_gui')
 
     # Humble vs Foxy: controller spawner name, slam_toolbox launch arg, Nav2 YAML.
@@ -56,7 +61,7 @@ def launch_setup(context, *args, **kwargs):
 
     # 1. Load Unified Config
     config_path = os.path.join(pkg_bringup, 'config', 'unified_robot_config.yaml')
-    
+
     # Defaults
     use_sim = True
     mode = 'mapping'
@@ -109,20 +114,24 @@ def launch_setup(context, *args, **kwargs):
     final_mode = cli_mode if cli_mode != '' else mode
     final_viz = (cli_viz.lower() == 'true') if cli_viz != '' else viz
     final_headless = (cli_headless.lower() == 'true') if cli_headless != '' else headless
-    if cli_x != '': spawn_x = float(cli_x)
-    if cli_y != '': spawn_y = float(cli_y)
-    if cli_z != '': spawn_z = float(cli_z)
-    if cli_yaw != '': spawn_yaw = float(cli_yaw)
-    
+    if cli_x != '':
+        spawn_x = float(cli_x)
+    if cli_y != '':
+        spawn_y = float(cli_y)
+    if cli_z != '':
+        spawn_z = float(cli_z)
+    if cli_yaw != '':
+        spawn_yaw = float(cli_yaw)
+
     # Choose appropriate rviz config based on mode
     if final_mode == 'mapping':
         rviz_config_file = 'lab_slam.rviz'
     # else keep loaded from yaml (e.g. default_nav2.rviz for navigation)
-    
+
     # Map full path
     os.makedirs(map_dir, exist_ok=True)
     final_map_path = os.path.join(map_dir, f"{map_name}.yaml")
-    
+
     # Export config for Web UI
     web_config = {
         'use_sim': final_use_sim,
@@ -134,13 +143,14 @@ def launch_setup(context, *args, **kwargs):
         'gazebo_world': gazebo_world,
         'rviz_config': rviz_config_file
     }
-    
+
     # Try to write to both share and src (for persistence if symlinked)
     web_config_paths = [
         os.path.join(pkg_gui, 'web', 'config.json'),
-        os.path.join(pkg_gui, '..', '..', '..', '..', 'src', 'jetson_bot_gui', 'web', 'config.json')
+        os.path.join(pkg_gui, '..', '..', '..', '..', 'src', 'jetson_bot_gui', 'web',
+                     'config.json')
     ]
-    
+
     for p in web_config_paths:
         try:
             os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -153,7 +163,8 @@ def launch_setup(context, *args, **kwargs):
 
     # 2. Physical Model (Always)
     entities.append(IncludeLaunchDescription(
-        PythonLaunchDescriptionSource([os.path.join(pkg_description, 'launch', 'description.launch.py')]),
+        PythonLaunchDescriptionSource([
+            os.path.join(pkg_description, 'launch', 'description.launch.py')]),
         launch_arguments={'sim_mode': 'true' if final_use_sim else 'false'}.items()
     ))
 
@@ -166,9 +177,11 @@ def launch_setup(context, *args, **kwargs):
     # This makes slam receive scans and rviz show robot + map.
     # Each must equal its URDF joint: TF keeps whichever copy arrives last (test_configs checks).
     for args, nm in [
-        (['0', '0', '0.056', '0', '0', '0', 'base_footprint', 'base_link'], 'base_link_broadcaster'),
+        (['0', '0', '0.056', '0', '0', '0', 'base_footprint', 'base_link'],
+         'base_link_broadcaster'),
         (['0', '0', '0', '0', '0', '0', 'base_link', 'chassis'], 'chassis_broadcaster'),
-        (['0.064', '0', '0.154', '0', '0', '0', 'chassis', 'laser_frame'], 'laser_frame_broadcaster'),
+        (['0.064', '0', '0.154', '0', '0', '0', 'chassis', 'laser_frame'],
+         'laser_frame_broadcaster'),
     ]:
         entities.append(Node(
             package='tf2_ros',
@@ -190,7 +203,7 @@ def launch_setup(context, *args, **kwargs):
                 "not published on arm64. Use ./robot.sh robot for hardware, "
                 "or build/run the image on amd64 for simulation."
             ) from exc
-        hardware_active = True # Simulation always counts as active
+        hardware_active = True  # Simulation always counts as active
         # --- GAZEBO STACK ---
         entities.append(IncludeLaunchDescription(
             PythonLaunchDescriptionSource([os.path.join(
@@ -200,7 +213,7 @@ def launch_setup(context, *args, **kwargs):
                 'gui': 'false' if final_headless else 'true'
             }.items()
         ))
-        
+
         # Spawn Entity (Delayed) — respects unified config spawn pose
         entities.append(TimerAction(period=5.0, actions=[
             Node(
@@ -244,7 +257,7 @@ def launch_setup(context, *args, **kwargs):
         # --- REAL HARDWARE STACK ---
         print("\n" + "="*50)
         print("🔍 HARDWARE AUDIT STARTING...")
-        
+
         # 1. IMU Bridge & Filter
         entities.append(Node(
             package='jetson_bot_imu',
@@ -252,7 +265,7 @@ def launch_setup(context, *args, **kwargs):
             output='screen',
             parameters=[{'use_sim_time': False}]
         ))
-        
+
         # Madgwick Filter to convert raw IMU -> Orientation
         entities.append(Node(
             package='imu_filter_madgwick',
@@ -286,7 +299,7 @@ def launch_setup(context, *args, **kwargs):
         # NOTE: imu_link TF is provided by robot_state_publisher from URDF (imu.xacro joint).
         # No explicit static publisher to avoid TF_REPEATED_DATA warnings.
         # EKF uses the TF tree (footprint -> base_link -> imu_link) for lever arm.
-        
+
         # 3. Python Serial Bridge. The port is found by USB ID, since ttyACM numbers change after
         # an ESP32 reset and both of the board's sockets show up as ttyACM.
         motor_port, motor_id, motor_socket = find_esp32_port()
@@ -300,10 +313,10 @@ def launch_setup(context, *args, **kwargs):
                     'use_sim_time': False,
                     'port': motor_port,
                     'baud': 115200,
-                    'wheel_separation': 0.212, # Manual Measurement
+                    'wheel_separation': 0.212,  # Manual Measurement
                     'wheel_radius': 0.034,
-                    'encoder_cpr': 1497, # Hand test, 2026-11-10: 4 edges x 11 pulses x 34:1
-                    'publish_tf': False # Disable for EKF compatibility
+                    'encoder_cpr': 1497,  # Hand test, 2026-11-10: 4 edges x 11 pulses x 34:1
+                    'publish_tf': False  # Disable for EKF compatibility
                 }]
             ))
             if motor_socket == 'com':
@@ -312,7 +325,8 @@ def launch_setup(context, *args, **kwargs):
             else:
                 print(f"✅ [HARDWARE] Motor Bridge: FOUND at {motor_port} ({motor_id})")
         else:
-            print("❌ [HARDWARE ERROR] Motor ESP32 serial port NOT FOUND. Connect its native USB socket (not COM).")
+            print("❌ [HARDWARE ERROR] Motor ESP32 serial port NOT FOUND. "
+                  "Connect its native USB socket (not COM).")
 
         # 3. RPLidar A1 (CP2102 by-id, not a hardcoded ttyUSB that can collide)
         lidar_port, lidar_id = find_lidar_port()
@@ -357,13 +371,16 @@ def launch_setup(context, *args, **kwargs):
                       "The camera node keeps retrying.")
 
         if not hardware_active:
-            print("🛑 [FATAL WARNING] No critical sensors found. SLAM/Navigation will be DISABLED to prevent crash.")
+            print("🛑 [FATAL WARNING] No critical sensors found. "
+                  "SLAM/Navigation will be DISABLED to prevent crash.")
             print("🚀 [INFO] Web UI and Telemetry will remain active for debugging.")
-        
+
         if final_mode == 'mapping' and not final_use_sim:
-            print("💡 [HARDWARE MAPPING] Use Web UI 'Save Map' (or ./robot.sh map2nav) before switching to navigation.")
-            print("   Maps go to map_dir (default /autonomous_ROS/maps). Always ./robot.sh build after yaml edits.")
-        
+            print("💡 [HARDWARE MAPPING] Use Web UI 'Save Map' (or ./robot.sh map2nav) "
+                  "before switching to navigation.")
+            print("   Maps go to map_dir (default /autonomous_ROS/maps). "
+                  "Always ./robot.sh build after yaml edits.")
+
         print("="*50 + "\n")
 
     # 4. Global Infrastructure
@@ -411,7 +428,8 @@ def launch_setup(context, *args, **kwargs):
             entities.append(TimerAction(period=120.0 if final_use_sim else 2.0, actions=[
                 IncludeLaunchDescription(
                     PythonLaunchDescriptionSource([os.path.join(
-                        get_package_share_directory('slam_toolbox'), 'launch', 'online_async_launch.py')]),
+                        get_package_share_directory('slam_toolbox'), 'launch',
+                        'online_async_launch.py')]),
                     launch_arguments={
                         'use_sim_time': 'true' if final_use_sim else 'false',
                         slam_params_arg: os.path.join(pkg_slam, 'config', 'mapper_params.yaml')
@@ -448,7 +466,8 @@ def launch_setup(context, *args, **kwargs):
             entities.append(TimerAction(period=120.0 if final_use_sim else 2.0, actions=[
                 IncludeLaunchDescription(
                     PythonLaunchDescriptionSource([os.path.join(
-                        get_package_share_directory('nav2_bringup'), 'launch', 'bringup_launch.py')]),
+                        get_package_share_directory('nav2_bringup'), 'launch',
+                        'bringup_launch.py')]),
                     launch_arguments={
                         'use_sim_time': 'true' if final_use_sim else 'false',
                         'params_file': os.path.join(pkg_navigation, 'config', nav2_params_name),
@@ -461,15 +480,16 @@ def launch_setup(context, *args, **kwargs):
     if final_viz:
         # Try to find the specific rviz config
         rviz_config = os.path.join(pkg_bringup, 'config', rviz_config_file)
-        
+
         # Fallback to lab_slam.rviz if not found
         if not os.path.exists(rviz_config):
             rviz_config = os.path.join(pkg_bringup, 'config', 'default.rviz')
-        
+
         # Absolute fallback for container environment
         if not os.path.exists(rviz_config):
-            rviz_config = "/autonomous_ROS/install/jetson_bot_bringup/share/jetson_bot_bringup/config/default.rviz"
-            
+            rviz_config = ("/autonomous_ROS/install/jetson_bot_bringup/share/jetson_bot_bringup/"
+                           "config/default.rviz")
+
         entities.append(Node(
             package='rviz2',
             executable='rviz2',
@@ -480,12 +500,14 @@ def launch_setup(context, *args, **kwargs):
 
     return entities
 
+
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('sim', default_value='', description='Use simulation (true/false)'),
         DeclareLaunchArgument('mode', default_value='', description='mapping or navigation'),
         DeclareLaunchArgument('viz', default_value='', description='Open RViz (true/false)'),
-        DeclareLaunchArgument('headless', default_value='', description='Gazebo GUI off (true/false)'),
+        DeclareLaunchArgument('headless', default_value='',
+                              description='Gazebo GUI off (true/false)'),
         DeclareLaunchArgument('x', default_value='', description='Spawn X position'),
         DeclareLaunchArgument('y', default_value='', description='Spawn Y position'),
         DeclareLaunchArgument('z', default_value='', description='Spawn Z position'),

@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# Copyright 2026 NODIROV JAKHONGIR
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 import json
 import math
 import os
@@ -45,7 +51,7 @@ class DiffDriveBridge(Node):
         self.publish_tf = self.get_parameter('publish_tf').value
         self.pose_covariance = covariance(self.get_parameter('pose_covariance_diagonal').value)
         self.twist_covariance = covariance(self.get_parameter('twist_covariance_diagonal').value)
-        
+
         # State
         self.odometry = WheelOdometry(self.wheel_sep, self.wheel_rad, self.encoder_cpr)
         self.line_period = 1.0 / self.get_parameter('encoder_rate').value
@@ -125,10 +131,10 @@ class DiffDriveBridge(Node):
         # Kinematics: Linear/Angular to Wheel Velocities (m/s)
         v_l = msg.linear.x - (msg.angular.z * self.wheel_sep / 2.0)
         v_r = msg.linear.x + (msg.angular.z * self.wheel_sep / 2.0)
-        
-        # FIX: Kinematics inversion. If the robot spins during straight drive, 
+
+        # FIX: Kinematics inversion. If the robot spins during straight drive,
         # it usually means one motor needs its sign flipped.
-        v_r_fixed = -v_r 
+        v_r_fixed = -v_r
 
         cmd = f"m {v_l:.3f} {v_r_fixed:.3f}\r"
         try:

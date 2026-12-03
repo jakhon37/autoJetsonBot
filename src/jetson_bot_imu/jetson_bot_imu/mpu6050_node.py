@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+# Copyright 2025 NODIROV JAKHONGIR
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """
 MPU6050 Driver Node.
 
@@ -45,19 +51,22 @@ class MPU6050Node(Node):
             self.bus = SMBus(1)  # Use I2C bus 1 (common on Raspberry Pi)
             self.init_sensor()
         except Exception as e:
-            self.get_logger().error(f"Failed to initialize MPU6050 hardware: {e}. IMU data will not be published.")
+            self.get_logger().error(
+                f"Failed to initialize MPU6050 hardware: {e}. IMU data will not be published.")
             self.bus = None
 
     def init_sensor(self):
         """Initialize the MPU6050 registers."""
-        if not self.bus: return
+        if not self.bus:
+            return
         # Wake up MPU6050
         self.bus.write_byte_data(MPU6050_ADDR, PWR_MGMT_1, 0)
         time.sleep(0.1)
 
     def timer_callback(self):
         """Read data and publish IMU message."""
-        if not self.bus: return
+        if not self.bus:
+            return
         imu_msg = Imu()
         imu_msg.header.stamp = self.get_clock().now().to_msg()
         imu_msg.header.frame_id = "imu_link"

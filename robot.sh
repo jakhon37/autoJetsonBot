@@ -18,7 +18,9 @@ CONTAINER_NAME="${CONTAINER_NAME:-auto_ros_${ROS_DISTRO}}"
 IMAGE_NAME="${IMAGE_NAME:-auto_ros:${ROS_DISTRO}}"
 DOCKERFILE="Dockerfile.${ROS_DISTRO}"
 ROS_SETUP="/opt/ros/${ROS_DISTRO}/setup.bash"
-VNC_PORT=5900
+# Not 5900: on the Jetson GNOME's own screen sharing (vino-server) holds it, and the container
+# shares the host's network.
+VNC_PORT="${VNC_PORT:-5901}"
 VNC_RESOLUTION=${VNC_RESOLUTION:-"1920x1080x24"}
 XVFB_DISPLAY=":99"
 XVFB_AUTH="/tmp/xvfb99.auth"
@@ -74,6 +76,7 @@ ENVIRONMENT:
     Example:    CAMERA_FLIP=2 ./robot.sh robot
     ESP32_CHECK    1 (default) checks the motor board before a hardware launch, 0 launches without
                    it, for example to try the lidar alone
+    VNC_PORT       5901 (default), the port of the VNC view of RViz and Gazebo
 
 EXAMPLES:
     ./robot.sh image           # docker build -f Dockerfile.humble -t auto_ros:humble
@@ -233,6 +236,12 @@ start_virtual_display() {
 
 start_vnc_server() {
     docker exec "$CONTAINER_NAME" bash -c "pgrep x11vnc" &>/dev/null && return
+    # The container shares the host's network, so this sees the host's listeners too. x11vnc
+    # itself only logs "could not obtain listening port" when the port is taken.
+    if docker exec "$CONTAINER_NAME" ss -Hltn "sport = :${VNC_PORT}" 2>/dev/null | grep -q .; then
+        log_warn "VNC: port ${VNC_PORT} is taken by another program, so there is no VNC view. Pick a free one: VNC_PORT=<port> ./robot.sh ..."
+        return 0
+    fi
     log_info "Starting VNC server on port ${VNC_PORT}..."
     docker exec -d "$CONTAINER_NAME" bash -c "x11vnc -display ${XVFB_DISPLAY} -auth ${XVFB_AUTH} -nopw -forever -shared -listen 0.0.0.0 -rfbport ${VNC_PORT} > /tmp/x11vnc.log 2>&1"
 }
@@ -515,7 +524,7 @@ _cleanup_ports() {
     fi
 
     docker exec "$CONTAINER_NAME" bash -c '
-        for port in 8000 9090 5900 8080; do
+        for port in "$@"; do
             pids=$(netstat -tulpn 2>/dev/null | grep ":$port " | awk "{print \$7}" | cut -d/ -f1 | grep -E "^[0-9]+$" || true)
             for pid in $pids; do
                 if [ -n "$pid" ]; then
@@ -523,7 +532,7 @@ _cleanup_ports() {
                 fi
             done
         done
-    ' || true
+    ' _ 8000 9090 "$VNC_PORT" 8080 || true
 }
 
 enter_shell() {
@@ -556,7 +565,7 @@ print_remote_access() {
         echo -e "Same Wi-Fi:  ${GREEN}http://${lan_ip}:8000${NC}"
         echo -e "Rosbridge:   ws://${lan_ip}:9090"
         echo -e "Camera:      http://${lan_ip}:8080"
-        echo -e "VNC:         ${lan_ip}:5900"
+        echo -e "VNC:         ${lan_ip}:${VNC_PORT}"
     fi
     echo "SSH tunnel (run on your PC, then browse http://localhost:8000):"
     if [ -n "$lan_ip" ]; then
@@ -744,8 +753,8 @@ show_status() {
     fi
 
     if docker exec "$CONTAINER_NAME" pgrep x11vnc >/dev/null 2>&1; then
-        echo -e "VNC:       ${GREEN}OK${NC}  localhost:5900"
-        [ -n "$lan_ip" ] && echo -e "           ${lan_ip}:5900"
+        echo -e "VNC:       ${GREEN}OK${NC}  localhost:${VNC_PORT}"
+        [ -n "$lan_ip" ] && echo -e "           ${lan_ip}:${VNC_PORT}"
     else
         echo -e "VNC:       ${RED}Offline${NC}"
     fi

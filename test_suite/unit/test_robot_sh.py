@@ -3,6 +3,7 @@ robot.sh Tests
 Checks the command dispatcher with stub commands, so no Docker or ROS is needed
 """
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -11,6 +12,11 @@ import unittest
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ROBOT_SH = os.path.join(REPO_ROOT, "robot.sh")
+
+# robot.sh's stop and launch paths act on the Jetson host's camera server, so the tests that run
+# them skip on a Jetson. /etc/nv_tegra_release is on the host only, but a container shares the
+# host's kernel, and L4T's kernel release ends in "-tegra", so this holds in the robot's container.
+ON_JETSON = os.path.exists("/etc/nv_tegra_release") or "tegra" in platform.release()
 
 # Stand-ins for the commands `./robot.sh watch` runs. docker only answers `ps`, so
 # show_status finds no launch and returns early. sleep fails on its second call,
@@ -106,8 +112,7 @@ exit 0
 """
 
 
-@unittest.skipIf(os.path.exists("/etc/nv_tegra_release"),
-                 "stop would end a camera server running on this Jetson")
+@unittest.skipIf(ON_JETSON, "stop would end a camera server running on this Jetson")
 class TestRobotShMapSaving(unittest.TestCase):
     """Test that robot.sh saves SLAM's map through tools/save_map.py and acts on the result"""
 
@@ -216,8 +221,7 @@ exit 0
 """
 
 
-@unittest.skipIf(os.path.exists("/etc/nv_tegra_release"),
-                 "a launch would start the camera server on this Jetson")
+@unittest.skipIf(ON_JETSON, "a launch would start the camera server on this Jetson")
 class TestRobotShMotorBoardCheck(unittest.TestCase):
     """Test that hardware launches check the motor board first, and act on what it finds"""
 
@@ -331,6 +335,73 @@ class TestRobotShMotorBoardCheck(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("The stack is running", result.stdout + result.stderr)
         self.assertEqual(self.checks(), [])
+
+
+# A docker that says the container runs and the virtual display is up, but not x11vnc. ss
+# reports a listener on port $PORT_TAKEN, as vino-server's on 5900 on the Jetson. Every call is
+# logged.
+VNC_DOCKER_STUB = r"""
+echo "$*" >> "$DOCKER_LOG"
+case "$1" in
+    ps) echo auto_ros_humble; exit 0 ;;
+    exec) ;;
+    *) exit 0 ;;
+esac
+case "$*" in
+    *"pgrep x11vnc"*|*"pgrep -f lib/slam_toolbox/"*) exit 1 ;;
+    *" ss -Hltn sport = :$PORT_TAKEN") echo "LISTEN 0 5 0.0.0.0:$PORT_TAKEN 0.0.0.0:*" ;;
+esac
+exit 0
+"""
+
+
+@unittest.skipIf(ON_JETSON, "stop would end a camera server running on this Jetson")
+class TestRobotShVnc(unittest.TestCase):
+    """Test that the VNC view avoids port 5900, which vino-server holds on the Jetson"""
+
+    def run_sim(self, port_taken, **env):
+        stub_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, stub_dir)
+        for name, body in (("docker", VNC_DOCKER_STUB), ("sleep", "exit 0\n")):
+            path = os.path.join(stub_dir, name)
+            with open(path, "w") as f:
+                f.write("#!/bin/sh\n" + body)
+            os.chmod(path, 0o755)
+        self.docker_log = os.path.join(stub_dir, "docker.log")
+        open(self.docker_log, "w").close()
+        run_env = {name: value for name, value in os.environ.items() if name != "VNC_PORT"}
+        run_env.update(PATH=stub_dir + os.pathsep + os.environ.get("PATH", ""),
+                       DOCKER_LOG=self.docker_log, PORT_TAKEN=str(port_taken),
+                       CONTAINER_NAME="auto_ros_humble",
+                       SSH_CONNECTION="192.0.2.1 50000 192.0.2.7 22", **env)
+        result = subprocess.run(["bash", ROBOT_SH, "sim"], cwd=REPO_ROOT, env=run_env,
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result.stdout + result.stderr
+
+    def x11vnc_ports(self):
+        with open(self.docker_log) as f:
+            return re.findall(r"x11vnc .*-rfbport (\d+)", f.read())
+
+    def test_vnc_uses_5901_beside_vino(self):
+        """Test that x11vnc listens on 5901 while 5900 is taken, and that remote access says so"""
+        output = self.run_sim(5900)
+        self.assertEqual(self.x11vnc_ports(), ["5901"])
+        self.assertIn("VNC:         192.0.2.7:5901", output)
+
+    def test_vnc_port_can_be_chosen(self):
+        """Test that VNC_PORT moves the VNC view"""
+        output = self.run_sim(5900, VNC_PORT="5907")
+        self.assertEqual(self.x11vnc_ports(), ["5907"])
+        self.assertIn("192.0.2.7:5907", output)
+
+    def test_a_taken_port_is_reported(self):
+        """Test that a taken VNC port is named, and x11vnc isn't started to fail on it"""
+        output = self.run_sim(5901)
+        self.assertEqual(self.x11vnc_ports(), [])
+        self.assertIn("port 5901 is taken", output)
+        with open(self.docker_log) as f:
+            self.assertIn("ros2 launch", f.read(), "the launch goes on")
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@
   <version>0.0.1</version>
   <description>Python Serial Bridge for autoJetsonBot Motor Control</description>
   <maintainer email="jakhon37@gmail.com">jakhon37</maintainer>
-  <license>Apache-2.0</license>
+  <license>MIT</license>
 
   <depend>rclpy</depend>
   <depend>geometry_msgs</depend>

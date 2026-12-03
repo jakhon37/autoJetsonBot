@@ -18,7 +18,7 @@ setup(
     maintainer='jakhon37',
     maintainer_email='jakhon37@gmail.com',
     description='Python Serial Bridge for autoJetsonBot Motor Control',
-    license='Apache-2.0',
+    license='MIT',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [

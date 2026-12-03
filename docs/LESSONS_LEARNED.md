@@ -55,7 +55,7 @@ The `diff_drive_controller` in ROS 2 Foxy is extremely sensitive.
 
 ### 11. RViz Panel Stability
 *   **Discovery:** RViz failed to load specific configurations with an error regarding `rviz_common/Time`.
-*   **Fix:** Remove the `Time` panel from `.rviz` config files. In containerized environments (Xvfb), non-essential panels can cause plugin loading crashes. It's still in `lab_slam.rviz` and `default_nav.rviz`, so remove it there if RViz fails to load.
+*   **Fix:** Remove the `Time` panel from `.rviz` config files. In containerized environments (Xvfb), non-essential panels can cause plugin loading crashes. No config has it since 2026-12-03, and `test_configs.py` checks that.
 
 ## 🛡️ Debugging Habits
 
@@ -68,12 +68,12 @@ The `diff_drive_controller` in ROS 2 Foxy is extremely sensitive.
 ### VNC / GUI Architecture
 Since macOS Docker Desktop cannot forward X11 correctly, we use:
 *   `Xvfb :99` (Virtual Framebuffer) inside the container.
-*   `x11vnc` to expose the display on Port 5900.
+*   `x11vnc` to expose the display on port 5901 (`VNC_PORT`). On the Jetson, GNOME's own screen sharing, `vino-server`, holds 5900, and with host networking x11vnc then only logged "could not obtain listening port" (2026-12-03). `robot.sh` now names a taken port before it starts x11vnc.
 *   `openbox` as the window manager.
 *   **Env Vars:** `QT_X11_NO_MITSHM=1`, `LIBGL_ALWAYS_SOFTWARE=1`, `GALLIUM_DRIVER=softpipe`.
 
 ### Process Lifecycle & "Zombies"
-If `robot.sh stop` fails to terminate Gazebo, it is usually because `gzserver` is still holding the socket. Use `pkill -9 -f gzserver` to clear the slate. On the old Mac setup with port forwarding, an open port 5900 only meant Docker was listening. With host networking, which the robot uses, it means x11vnc itself is listening.
+If `robot.sh stop` fails to terminate Gazebo, it is usually because `gzserver` is still holding the socket. Use `pkill -9 -f gzserver` to clear the slate. On the old Mac setup with port forwarding, an open VNC port only meant Docker was listening. With host networking, which the robot uses, it means some program on the host is listening, which may not be x11vnc.
 
 ## 🐳 ROS 2 Humble Docker (Added 2026-08-18)
 
@@ -221,3 +221,9 @@ If `robot.sh stop` fails to terminate Gazebo, it is usually because `gzserver` i
 *   **Listen Before Launching:** A port that opens says nothing about the firmware. In ROM download mode the board still shows up as `303a:1001` and its port opens, so the bridge logs "Connected to ESP32" and gets nothing, as it did with the cable in the COM socket. The firmware sends `e` and `i` lines every 20 ms without being asked, so a second of silence means it isn't running. Before every hardware launch `robot.sh` listens for that second through `tools/esp32_check.py`, and it doesn't launch without the lines. `./robot.sh esp32-reset` runs the same check alone.
 *   **Check Without Resetting:** Opening the port as the bridge does, and sending nothing, doesn't reset the board, and esptool's `--before no_reset --after no_reset` asks the ROM loader without a reset. So the check resets a board only after it was silent and its ROM loader answered, which a running firmware never does. Of the resets, only the watchdog's reads the boot pins again: resets through RTS left the board in download mode on 2026-11-23.
 *   **A Reset Can Move the Port:** After the watchdog reset the board drops off USB and comes back. If its old `ttyACM` is still open when it does, it gets the next number, as it did on 2026-11-23, and the container's `/dev`, a copy made when the container started, has no node for it. sysfs still shows it, so the check looks for the board there, and `robot.sh` then restarts the container.
+
+## 🧪 Test and CI Lessons (Added 2026-12-03)
+
+*   **A Container Hides the Jetson's Release File, Not Its Kernel:** The tests that run `robot.sh`'s stop and launch paths skip on a Jetson, since those paths act on the host's camera server. They looked only for `/etc/nv_tegra_release`, which the robot's container doesn't have, so inside it they ran. A container shares its host's kernel, and L4T's kernel release ends in `-tegra`, so they now check that too.
+*   **The Package Template's Copyright Test Skips Itself:** `ros2 pkg create` marks `test_copyright.py` skipped until the sources have a header, and three packages kept that mark. The packages' own files now carry ament_copyright's short MIT header, which points at `LICENSE`, and no copyright test is skipped.
+*   **Lint With the Robot's Linters:** Humble's `ament_flake8` package brings flake8 4.0.1 without its plugins (quotes, import order, builtins), as in the robot's image. CI installs the same packages from apt rather than flake8 from pip, so its results match a `colcon test` in the container.

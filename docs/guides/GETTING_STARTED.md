@@ -25,7 +25,7 @@ Then open:
 | :--- | :--- |
 | Web dashboard | <http://localhost:8000> |
 | rosbridge (used by the dashboard) | `ws://localhost:9090` |
-| RViz and Gazebo windows over VNC | `localhost:5900` |
+| RViz and Gazebo windows over VNC | `localhost:5901`, or the port in `VNC_PORT` |
 | Camera stream from `web_video_server` | <http://localhost:8080> |
 
 On the robot, `./robot.sh remote` prints the Jetson's addresses and an SSH tunnel command for viewing the dashboard from another PC.
@@ -85,13 +85,19 @@ Run `./robot.sh clean && ./robot.sh build` after switching distros, because a Fo
 ## Tests
 
 ```bash
+python3 run_tests.py --unit       # no container needed
 python3 run_tests.py --quick      # smoke test
 python3 run_tests.py --all        # everything
 python3 run_tests.py --hardware   # needs the robot
-python3 run_tests.py --unit       # no container needed
 ```
 
-These are smoke and presence checks rather than full tests. The packages' own unit tests, such as the bridge's odometry in `src/jetson_bot_diffdrive/test/`, need no ROS either: run them with `python3 -m pytest` or one file at a time with `python3`. [test_suite/README.md](../../test_suite/README.md) lists the categories.
+The unit suite runs `robot.sh` with stub commands and tests the host tools, such as the motor board check, the map saver and the camera tools. The other categories are smoke and presence checks rather than full tests. Each package has its own tests, with ament's flake8, pep257 and copyright checks. Run them in the container after `./robot.sh build`:
+
+```bash
+./robot.sh shell "colcon test && colcon test-result --verbose"
+```
+
+Many of them, such as the bridge's odometry in `src/jetson_bot_diffdrive/test/`, need no ROS: run those with `python3 -m pytest` or one file at a time with `python3`. On GitHub, every pull request and every push to `master` runs the unit suite and the package tests in a ROS 2 Humble container ([ci.yml](../../.github/workflows/ci.yml)). [test_suite/README.md](../../test_suite/README.md) lists the categories.
 
 ## Legacy: Jetson Nano
 

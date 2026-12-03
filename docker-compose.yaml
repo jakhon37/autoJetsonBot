@@ -19,7 +19,7 @@ services:
     # devices:
     #   - /dev/ttyACM0:/dev/ttyACM0
     #   - /dev/ttyUSB0:/dev/ttyUSB0
-    # Ports via host network: 5900 (VNC), 8000 (Web UI), 9090 (rosbridge)
+    # Ports via host network: 5901 (VNC), 8000 (Web UI), 9090 (rosbridge)
 
   autojetsonbot-foxy:
     profiles: ["foxy"]

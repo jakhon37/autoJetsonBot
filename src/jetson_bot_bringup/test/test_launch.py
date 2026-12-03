@@ -1,28 +1,21 @@
-# Copyright 2026 Mac37
+# Copyright 2026 NODIROV JAKHONGIR
 #
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
 
+import ast
 import os
 
-
-def test_launch_file_exists():
-    """Verify that the simulation launch file is present."""
-    package_path = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    launch_file = os.path.join(package_path, 'launch', 'sim.launch.py')
-
-    assert os.path.exists(launch_file), f"Launch file not found at {launch_file}"
-    print("✅ Bringup Launch File Found")
+PKG_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-if __name__ == '__main__':
-    test_launch_file_exists()
+def test_main_launch_file_defines_the_launch():
+    """Check that main.launch.py, the one launch for robot and simulation, can be launched."""
+    launch_file = os.path.join(PKG_DIR, 'launch', 'main.launch.py')
+    assert os.path.exists(launch_file), f'Launch file not found at {launch_file}'
+
+    with open(launch_file, 'r') as f:
+        tree = ast.parse(f.read(), filename=launch_file)
+    functions = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
+    assert 'generate_launch_description' in functions

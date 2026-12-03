@@ -1,16 +1,8 @@
-# Copyright 2026 Mac37
+# Copyright 2026 NODIROV JAKHONGIR
 #
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
 
 import ast
 import glob
@@ -41,7 +33,8 @@ def _launch_static_transforms():
         tree = ast.parse(f.read())
     statics = {}
     for node in ast.walk(tree):
-        if isinstance(node, ast.Tuple) and len(node.elts) == 2 and isinstance(node.elts[0], ast.List):
+        if (isinstance(node, ast.Tuple) and len(node.elts) == 2
+                and isinstance(node.elts[0], ast.List)):
             try:
                 args, name = ast.literal_eval(node)
             except ValueError:
@@ -71,7 +64,6 @@ def test_ekf_is_the_only_odom_tf_publisher_in_sim():
     assert ekf['publish_tf'] is True
     assert ekf['world_frame'] == ekf['odom_frame'] == diff_cont['odom_frame_id'] == 'odom'
     assert ekf['base_link_frame'] == diff_cont['base_frame_id'] == 'base_footprint'
-
 
 
 def test_sim_odom_covariance_is_not_zero():
@@ -159,6 +151,18 @@ def test_maps_load_unknown_cells_as_unknown():
         assert 1 - 205 / 255 < meta['occupied_thresh'] < 1, path
 
 
+def test_rviz_configs_have_no_time_panel():
+    """Verify that no RViz config has the Time panel, which kept RViz from loading in Xvfb."""
+    configs = glob.glob(os.path.join(CONFIG_DIR, '*.rviz'))
+    assert configs
+    for path in configs:
+        with open(path, 'r') as f:
+            config = yaml.safe_load(f)
+        panels = [panel['Class'] for panel in config['Panels']]
+        assert 'rviz_common/Time' not in panels, path
+        assert 'Time' not in config['Window Geometry'], path
+
+
 if __name__ == '__main__':
     test_ekf_is_the_only_odom_tf_publisher_in_sim()
     test_sim_odom_covariance_is_not_zero()
@@ -168,3 +172,4 @@ if __name__ == '__main__':
     test_urdf_has_no_colon_and_space()
     test_lidar_zero_points_ahead()
     test_maps_load_unknown_cells_as_unknown()
+    test_rviz_configs_have_no_time_panel()

@@ -12,6 +12,7 @@
   <img alt="Docker" src="https://img.shields.io/badge/Docker-Humble%20%7C%20Foxy-2496ED?logo=docker&logoColor=white">
   <img alt="Gazebo Classic" src="https://img.shields.io/badge/Simulation-Gazebo%20Classic-F58113">
   <img alt="MIT License" src="https://img.shields.io/badge/License-MIT-blue">
+  <a href="https://github.com/jakhon37/autoJetsonBot/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/jakhon37/autoJetsonBot/actions/workflows/ci.yml/badge.svg"></a>
 </p>
 
 <p align="center">
@@ -154,7 +155,7 @@ cd autoJetsonBot
 ./robot.sh robot   # on the Jetson, with the robot's USB devices plugged in
 ```
 
-Open the dashboard at <http://localhost:8000>, and RViz and Gazebo over VNC at `localhost:5900`. More in [GETTING_STARTED.md](docs/guides/GETTING_STARTED.md), [MAPPING_AND_NAVIGATION.md](docs/guides/MAPPING_AND_NAVIGATION.md) and [HARDWARE_BRINGUP.md](docs/guides/HARDWARE_BRINGUP.md).
+Open the dashboard at <http://localhost:8000>, and RViz and Gazebo over VNC at `localhost:5901`. More in [GETTING_STARTED.md](docs/guides/GETTING_STARTED.md), [MAPPING_AND_NAVIGATION.md](docs/guides/MAPPING_AND_NAVIGATION.md) and [HARDWARE_BRINGUP.md](docs/guides/HARDWARE_BRINGUP.md).
 
 ## Repository Layout
 
@@ -164,6 +165,7 @@ autoJetsonBot/
 ├── Dockerfile.humble           # ROS 2 Humble image (default)
 ├── Dockerfile.foxy             # ROS 2 Foxy image
 ├── docker-compose.yaml
+├── .github/workflows/ci.yml    # Unit suite and package tests on every pull request
 ├── src/                        # ROS 2 workspace
 │   ├── jetson_bot_bringup/     # Launch files, worlds, unified_robot_config.yaml, EKF config
 │   ├── jetson_bot_description/ # URDF/xacro model of the robot
@@ -178,7 +180,7 @@ autoJetsonBot/
 ├── maps/                       # Saved occupancy grids (.pgm + .yaml)
 ├── docs/                       # Architecture, guides, results, plans, project records
 ├── assets/                     # Photos, screenshots, results figures, wiring, reference sheets
-└── test_suite/                 # Integration and hardware tests (run_tests.py)
+└── test_suite/                 # Unit, integration and hardware tests (run_tests.py)
 ```
 
 ## Documentation

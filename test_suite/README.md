@@ -4,6 +4,8 @@ Smoke and integration checks for autoJetsonBot. Most tests check that the contai
 
 Known issues: the navigation test expects Foxy's `recoveries_server` (Humble has `behavior_server`), the Gazebo checks look for a node named `gzserver` (it's `/gazebo`), and no test drives the motors.
 
+GitHub runs the unit suite on every pull request and every push to `master`, in a ROS 2 Humble container, beside the packages' own tests (`colcon test`). See [ci.yml](../.github/workflows/ci.yml).
+
 ## Quick Start
 
 ```bash
@@ -39,6 +41,8 @@ test_suite/
 │   └── test_hardware.py   # Real hardware tests
 └── unit/
     ├── test_robot_sh.py   # robot.sh commands, run with stub commands
+    ├── test_esp32_check.py     # the motor board check before launches, against a stand-in board
+    ├── test_save_map.py        # the map save helper, against a stand-in saver
     ├── test_camera_shading.py  # the camera's colour correction, on made-up frames
     ├── test_camera_jpeg.py     # the camera's JPEG encoders; GStreamer parts run on the Jetson
     └── test_camera_intrinsics.py  # the calibration tool on simulated views; needs OpenCV's ArUco

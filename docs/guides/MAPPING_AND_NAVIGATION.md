@@ -14,7 +14,7 @@ flowchart LR
 
 1. Start mapping: `./robot.sh sim` in simulation, or `./robot.sh robot` on the robot.
 2. Drive slowly around the space with the Web UI's teleop pad at <http://localhost:8000>. Overlapping loops help `slam_toolbox` close the map.
-3. Watch the map grow in RViz (VNC at `localhost:5900`) or on the dashboard's map view.
+3. Watch the map grow in RViz (VNC at `localhost:5901`) or on the dashboard's map view.
 4. Save it with the dashboard's **Save Map** button (or the M key), which saves over the map named in the config, or from the command line:
 
 ```bash

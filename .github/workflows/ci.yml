@@ -1,0 +1,62 @@
+# Runs the tests that need no robot or simulation, in the ROS 2 Humble userland the robot's
+# container has (Ubuntu 22.04, Python 3.10).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit suite
+    runs-on: ubuntu-latest
+    container: ros:humble-ros-base-jammy
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the suite's Python packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            python3-numpy python3-opencv python3-serial python3-yaml
+
+      - name: Run the unit suite
+        run: python3 run_tests.py --unit
+
+  packages:
+    name: ROS 2 package tests
+    runs-on: ubuntu-latest
+    container: ros:humble-ros-base-jammy
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the linters and test dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            python3-pytest python3-yaml ros-humble-xacro \
+            ros-humble-ament-copyright ros-humble-ament-flake8 ros-humble-ament-pep257
+
+      - name: Build
+        run: |
+          source /opt/ros/humble/setup.bash
+          colcon build --symlink-install --event-handlers console_cohesion-
+
+      - name: Test
+        run: |
+          source /opt/ros/humble/setup.bash
+          colcon test --event-handlers console_cohesion-
+          colcon test-result --verbose

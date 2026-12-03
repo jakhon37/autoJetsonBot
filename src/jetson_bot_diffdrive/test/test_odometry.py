@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from jetson_bot_diffdrive.odometry import (  # noqa: E402
     POSE_COVARIANCE_DIAGONAL, STAMP_WRAP, TWIST_COVARIANCE_DIAGONAL, WheelOdometry, covariance,
-    encoder_dt, parse_encoder_line)
+    encoder_dt, parse_encoder_line, quaternion_from_euler)
 
 SEP, RADIUS, CPR = 0.212, 0.034, 1497
 PERIOD = 0.02  # the ESP32 sends an 'e' line every 20 ms
@@ -202,6 +202,42 @@ def test_odom_covariance_is_not_zero():
     assert TWIST_COVARIANCE_DIAGONAL[5] > 0.01
 
 
+def _rotated(q, v):
+    """Turn the vector v by the unit quaternion q, given as (x, y, z, w)."""
+    x, y, z, w = q
+    # v + w t + u x t, where u = (x, y, z) and t = 2 u x v
+    tx, ty, tz = 2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])
+    return (v[0] + w * tx + y * tz - z * ty,
+            v[1] + w * ty + z * tx - x * tz,
+            v[2] + w * tz + x * ty - y * tx)
+
+
+def _turned_by_rpy(roll, pitch, yaw, v):
+    """Turn the vector v about the fixed x, y and z axes, by roll, pitch and yaw in turn."""
+    x, y, z = v
+    y, z = y * math.cos(roll) - z * math.sin(roll), y * math.sin(roll) + z * math.cos(roll)
+    x, z = x * math.cos(pitch) + z * math.sin(pitch), z * math.cos(pitch) - x * math.sin(pitch)
+    x, y = x * math.cos(yaw) - y * math.sin(yaw), x * math.sin(yaw) + y * math.cos(yaw)
+    return x, y, z
+
+
+def test_quaternion_turns_like_roll_pitch_yaw():
+    """Give the turn of roll, pitch and yaw for any angles, not only the yaw /odom passes."""
+    # Until 2026-12-04 w had cos(yaw/2) where sin(yaw/2) belongs, which only shows when roll and
+    # pitch are both nonzero.
+    rng = random.Random(7)
+    for _ in range(200):
+        roll, pitch, yaw = (rng.uniform(-math.pi, math.pi) for _ in range(3))
+        q = quaternion_from_euler(roll, pitch, yaw)
+        assert abs(math.sqrt(sum(c * c for c in q)) - 1.0) < 1e-12, (roll, pitch, yaw)
+        for axis in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)):
+            got, want = _rotated(q, axis), _turned_by_rpy(roll, pitch, yaw, axis)
+            assert all(abs(a - b) < 1e-9 for a, b in zip(got, want)), (roll, pitch, yaw, axis)
+    x, y, z, w = quaternion_from_euler(0.0, 0.0, 1.2)  # what /odom asks for
+    assert (x, y) == (0.0, 0.0)
+    assert abs(z - math.sin(0.6)) < 1e-15 and abs(w - math.cos(0.6)) < 1e-15
+
+
 if __name__ == '__main__':
     test_parse_encoder_line()
     test_encoder_dt()
@@ -211,3 +247,4 @@ if __name__ == '__main__':
     test_counts_after_a_reset_only_set_the_baseline()
     test_covariance_fills_the_diagonal()
     test_odom_covariance_is_not_zero()
+    test_quaternion_turns_like_roll_pitch_yaw()

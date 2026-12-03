@@ -24,6 +24,23 @@ def covariance(diagonal):
     return cov
 
 
+def quaternion_from_euler(roll, pitch, yaw):
+    """
+    Return the unit quaternion (x, y, z, w) for roll, pitch and yaw, in rad.
+
+    It turns about the fixed x, y and z axes in that order, as tf2's setRPY does. Until
+    2026-12-04 the bridge had sin(roll/2) sin(pitch/2) cos(yaw/2) in w, where the last factor
+    should be sin(yaw/2). /odom passes roll and pitch as 0, so it never showed.
+    """
+    cr, sr = math.cos(roll / 2), math.sin(roll / 2)
+    cp, sp = math.cos(pitch / 2), math.sin(pitch / 2)
+    cy, sy = math.cos(yaw / 2), math.sin(yaw / 2)
+    return (sr * cp * cy - cr * sp * sy,
+            cr * sp * cy + sr * cp * sy,
+            cr * cp * sy - sr * sp * cy,
+            cr * cp * cy + sr * sp * sy)
+
+
 # The ESP32's microsecond clock is 32 bits wide, so its stamps wrap every 71.6 minutes.
 STAMP_WRAP = 2 ** 32
 

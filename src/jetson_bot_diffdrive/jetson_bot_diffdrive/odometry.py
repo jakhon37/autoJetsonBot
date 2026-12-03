@@ -29,7 +29,8 @@ STAMP_WRAP = 2 ** 32
 
 
 def parse_encoder_line(line):
-    """Return an 'e <left> <right> [<us>]' line as (left, right, us), or None.
+    """
+    Return an 'e <left> <right> [<us>]' line as (left, right, us), or None.
 
     us is the ESP32's clock, in microseconds, when it read the counts. It is None for
     firmware that sends only the counts.
@@ -48,7 +49,8 @@ def parse_encoder_line(line):
 
 
 def encoder_dt(stamp, last_stamp, period):
-    """Return the seconds an encoder line covers, or None if it repeats the last one's counts.
+    """
+    Return the seconds an encoder line covers, or None if it repeats the last one's counts.
 
     The bridge reads the serial port on a timer that runs late when the Jetson is busy,
     and then several lines arrive together, so when a line is handled says little about
@@ -82,7 +84,8 @@ class WheelOdometry:
         self.have_baseline = False
 
     def update(self, l_count, r_count, dt):
-        """Integrate one encoder line that covers dt seconds.
+        """
+        Integrate one encoder line that covers dt seconds.
 
         Returns (v_x, v_th, wheel_angles, wheel_rates). The wheel lists are left first,
         in rad and rad/s.

@@ -4,11 +4,12 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-"""Tests for the motor board's and the lidar's port searches. serial_ports.py imports no ROS, so
-they run anywhere.
+"""
+Tests for the motor board's and the lidar's port searches.
 
-Each test makes up a /dev and a /sys/class/tty, the way the Jetson host, the robot's container
-(which has no /dev/serial/by-id) or /dev/serial/by-id alone show the devices.
+serial_ports.py imports no ROS, so they run anywhere. Each test makes up a /dev and a
+/sys/class/tty, the way the Jetson host, the robot's container (which has no /dev/serial/by-id)
+or /dev/serial/by-id alone show the devices.
 """
 import os
 import sys

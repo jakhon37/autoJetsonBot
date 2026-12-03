@@ -22,6 +22,14 @@ How to connect, start and check the real robot. The parts and wiring are in [HAR
 ./robot.sh status   # nodes, topics, ESP32 link, ports
 ```
 
+Before every hardware launch, `robot.sh` listens to the motor board for a second, sending nothing. That covers `robot`, `nav`, `map2nav`, and `up` when `unified_robot_config.yaml` says `use_sim: false`. After four of the five Jetson starts on record the board sat silent in its ROM download mode, and a launch then gets no wheel or IMU data. When it hears nothing, it asks the board's ROM loader, without a reset, whether it is in download mode, and if so wakes it with esptool's watchdog reset, which writes nothing to the board. If the board comes back on a port the container doesn't have, it restarts the container. A healthy board prints:
+
+```
+Motor board: talking on /dev/ttyACM0, 56 e and 54 i lines in 1.0 s.
+```
+
+It launches only when the board talks. If it refuses, its message says why: the board still silent, not on USB, on its COM socket, or its port in use by another program. For a board that stays silent, unplug its USB cable for 5 s and launch again. `./robot.sh esp32-reset` runs the same check without launching, with the stack down. `ESP32_CHECK=0 ./robot.sh robot` launches without it, for example to try the lidar alone.
+
 The ESP32-S3's RGB LED shows yellow while booting, green when ready, red for an IMU error, and a blue pulse for each motor command.
 
 Expected rates, measured on 2026-11-05:

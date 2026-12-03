@@ -1,4 +1,4 @@
-"""Find the motor board's and the lidar's serial ports, for launch, the bridge and robot.sh.
+"""Find the motor board's and the lidar's serial ports, for launch, the bridge, robot.sh and tools.
 
 It imports no ROS, so all three can share it. Both of the ESP32-S3's USB sockets show up as
 /dev/ttyACM*, but the firmware talks only on the native one, next to the RGB LED (Espressif's USB
@@ -99,6 +99,34 @@ def find_lidar_port(dev='/dev', sys_class_tty='/sys/class/tty'):
         if usb_id.startswith(LIDAR_USB_ID):
             return os.path.join(dev, tty), usb_id
     return None, None
+
+
+def port_holders(port, proc='/proc', own_pid=None):
+    """Return the command lines of the processes that have a port open, other than this one.
+
+    A process in another PID namespace, like the Jetson host's for the robot's container, isn't
+    seen.
+    """
+    real = os.path.realpath(port)
+    own_pid = os.getpid() if own_pid is None else own_pid
+    found = []
+    for pid in filter(str.isdigit, os.listdir(proc)):
+        if int(pid) == own_pid:
+            continue
+        try:
+            fds = os.listdir(os.path.join(proc, pid, 'fd'))
+        except OSError:
+            continue
+        for fd in fds:
+            try:
+                if os.path.realpath(os.path.join(proc, pid, 'fd', fd)) != real:
+                    continue
+                with open(os.path.join(proc, pid, 'cmdline'), 'rb') as f:
+                    found.append(f.read().replace(b'\0', b' ').decode(errors='replace').strip())
+            except OSError:
+                continue
+            break
+    return found
 
 
 def com_socket_warning(port, name):

@@ -15,30 +15,7 @@ import serial
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                 'src', 'jetson_bot_diffdrive'))
-from jetson_bot_diffdrive.serial_ports import find_lidar_port  # noqa: E402
-
-
-def holders(port):
-    """Return the command lines of other processes that have the port open."""
-    real = os.path.realpath(port)
-    found = []
-    for pid in filter(str.isdigit, os.listdir('/proc')):
-        if int(pid) == os.getpid():
-            continue
-        try:
-            fds = os.listdir(f'/proc/{pid}/fd')
-        except OSError:
-            continue
-        for fd in fds:
-            try:
-                if os.path.realpath(f'/proc/{pid}/fd/{fd}') != real:
-                    continue
-                with open(f'/proc/{pid}/cmdline', 'rb') as f:
-                    found.append(f.read().replace(b'\0', b' ').decode(errors='replace').strip())
-            except OSError:
-                continue
-            break
-    return found
+from jetson_bot_diffdrive.serial_ports import find_lidar_port, port_holders  # noqa: E402
 
 
 def main():
@@ -46,7 +23,7 @@ def main():
     if not port:
         print('Lidar motor: no lidar on USB')
         return 0
-    others = holders(port)
+    others = port_holders(port)
     if others:
         print(f'Lidar motor: left as it is, {port} is in use by {others[0][:80]}')
         return 0

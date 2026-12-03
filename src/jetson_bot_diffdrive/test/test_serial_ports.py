@@ -12,7 +12,7 @@ PKG_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PKG_DIR)
 
 from jetson_bot_diffdrive.serial_ports import (  # noqa: E402
-    com_socket_warning, find_esp32_port, find_lidar_port)
+    com_socket_warning, find_esp32_port, find_lidar_port, port_holders)
 
 REPO_ROOT = os.path.dirname(os.path.dirname(PKG_DIR))
 
@@ -138,6 +138,23 @@ def test_launch_and_the_lidar_motor_stop_share_the_lidar_rule():
         with open(os.path.join(REPO_ROOT, path), 'r') as f:
             text = f.read()
         assert 'find_lidar_port' in text and "'silicon_labs'" not in text, path
+
+
+def test_port_holders_names_other_processes():
+    """Name the processes that have a port open, but not the one asking."""
+    with tempfile.NamedTemporaryFile() as port:
+        assert port_holders(port.name) == []
+        assert len(port_holders(port.name, own_pid=-1)) == 1  # this process, not left out
+        with open(port.name):  # a second descriptor still names the process once
+            assert len(port_holders(port.name, own_pid=-1)) == 1
+
+
+def test_tools_share_the_port_holders_rule():
+    """Make the lidar's motor stop and the motor board check take a port's users from here."""
+    for name in ('lidar_motor_off.py', 'esp32_check.py'):
+        with open(os.path.join(REPO_ROOT, 'tools', name), 'r') as f:
+            text = f.read()
+        assert 'port_holders' in text and '/fd' not in text, name
 
 
 def test_com_socket_warning_says_what_to_do():
